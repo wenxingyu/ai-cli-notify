@@ -3,6 +3,7 @@ use notify_types::{now_ms, EventKind};
 use notify_watch::{Backend, Changes, Engine, Options};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -33,8 +34,9 @@ fn stats(mut numbers: Vec<u128>) -> Value {
     numbers.sort_unstable();
     let count = numbers.len();
     json!({
-        "n":count,"min":numbers[0],"p50":numbers[(count - 1) / 2],
-        "p95":numbers[(95 * count).div_ceil(100) - 1],"max":numbers[count - 1]
+        "n":count,"min":numbers[0],"p50":numbers[(50 * count).div_ceil(100) - 1],
+        "p95":numbers[(95 * count).div_ceil(100) - 1],
+        "p99":numbers[(99 * count).div_ceil(100) - 1],"max":numbers[count - 1]
     })
 }
 
@@ -80,6 +82,7 @@ fn scenario(count: usize) -> Value {
     let mut parse_ns = Vec::new();
     let mut source_ns = Vec::new();
     let mut core_ns = Vec::new();
+    let mut callback_to_normalized_ns = Vec::new();
     let mut end_to_end_ns = Vec::new();
     for n in 0..SAMPLES {
         let path = &paths[n % count];
@@ -107,6 +110,11 @@ fn scenario(count: usize) -> Value {
                         .saturating_duration_since(start)
                         .as_nanos(),
                 );
+                callback_to_normalized_ns.push(
+                    core_start
+                        .saturating_duration_since(callback.unwrap())
+                        .as_nanos(),
+                );
                 read_ns.push(result.read_time.as_nanos());
                 parse_ns.push(result.parse_time.as_nanos());
                 source_ns.push(result.normalize_time.as_nanos());
@@ -130,10 +138,10 @@ fn scenario(count: usize) -> Value {
             });
         }
     });
-    let mut completed = 0;
+    let mut completed = HashSet::new();
     let mut more = false;
     let mut recovered = false;
-    while completed < count * BURST_TURNS || more {
+    while completed.len() < count * BURST_TURNS || more {
         let changes = if start.elapsed() >= Duration::from_secs(2) && !recovered {
             recovered = true;
             Changes {
@@ -149,24 +157,56 @@ fn scenario(count: usize) -> Value {
         };
         let result = engine.update(changes, now_ms());
         more = result.more;
-        completed += result
-            .events
-            .iter()
-            .filter(|event| matches!(event.kind, EventKind::TaskCompleted(_)))
-            .count();
+        for event in result.events {
+            if matches!(event.kind, EventKind::TaskCompleted(_)) {
+                let turn = event
+                    .turn_id
+                    .expect("Codex completion has a turn identifier");
+                assert!(
+                    completed.insert((event.session_id, turn)),
+                    "repeated completion"
+                );
+            }
+        }
         assert!(
             start.elapsed() < Duration::from_secs(5),
-            "burst timed out with {completed} completions"
+            "burst timed out with {} completions",
+            completed.len()
         );
     }
-    assert_eq!(completed, count * BURST_TURNS);
+    let burst_ns = start.elapsed().as_nanos();
+    let expected = (0..count)
+        .flat_map(|id| {
+            (SAMPLES..SAMPLES + BURST_TURNS)
+                .map(move |turn| (format!("session-{id}"), turn.to_string()))
+        })
+        .collect::<HashSet<_>>();
+    assert_eq!(completed, expected);
+    let mut replay = engine.update(
+        Changes {
+            reconcile: true,
+            ..Changes::default()
+        },
+        now_ms(),
+    );
+    loop {
+        assert!(!replay
+            .events
+            .iter()
+            .any(|event| matches!(event.kind, EventKind::TaskCompleted(_))));
+        if !replay.more {
+            break;
+        }
+        replay = engine.update(Changes::default(), now_ms());
+    }
     json!({
         "sessions":count,"large_file_bytes":paths[0].metadata().unwrap().len(),
         "initial_attach_ns":seed_ns,"write_to_callback_ns":stats(callback_ns),
         "incremental_read_ns":stats(read_ns),"jsonl_parse_ns":stats(parse_ns),
         "normalize_ns":stats(source_ns),"core_apply_ns":stats(core_ns),
-        "write_to_core_ns":stats(end_to_end_ns),"burst_turns":completed,
-        "burst_ns":start.elapsed().as_nanos(),"burst_used_reconcile":recovered
+        "callback_to_normalized_ns":stats(callback_to_normalized_ns),
+        "write_to_core_ns":stats(end_to_end_ns),"burst_turns":completed.len(),
+        "burst_ns":burst_ns,"burst_used_reconcile":recovered
     })
 }
 

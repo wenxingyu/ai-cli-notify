@@ -1,45 +1,150 @@
-name: Desktop builds
+name: Desktop and CLI builds
 
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    paths: ['src-tauri/**', 'src-ui/**', 'crates/**', 'desktop/**', 'tools/desktop-build.mjs', 'package*.json', 'Cargo.*', '.github/workflows/p6-desktop.yml']
+    paths:
+      - 'src-tauri/**'
+      - 'src-ui/**'
+      - 'crates/**'
+      - 'desktop/**'
+      - 'tests/fixtures/**'
+      - 'tools/desktop-build.mjs'
+      - 'tools/package-release.py'
+      - 'package*.json'
+      - 'Cargo.*'
+      - '.github/workflows/p6-desktop.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+
 jobs:
   build:
+    name: Build ${{ matrix.platform }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
+          - platform: windows-x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
             script: dist:windows
-          - runner: macos-latest
+          - platform: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
             script: dist:mac
-          - runner: ubuntu-22.04
+          - platform: linux-x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
             script: dist:linux
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
         with:
-          node-version: 22
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install native WebKit and tray build dependencies
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Select Rust toolchain
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup override set 1.98.1
+          rustc -vV
+      - name: Install Linux desktop build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
-      - run: npm ci --no-audit --no-fund
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf libfuse2 xdg-utils
+      - run: npm ci --no-audit --no-fund --registry https://registry.npmjs.org
       - run: npm run typecheck
-      - run: npm run build:ui
-      - run: npm run build:runtime -- --debug
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run ${{ matrix.script }}
-      - uses: actions/upload-artifact@v4
+      - run: cargo test --locked --workspace
+      - run: cargo build --release --locked -p notify-cli -p notify-sources --bins
+      - name: Build desktop bundle
+        env:
+          BUILD_SCRIPT: ${{ matrix.script }}
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export APPIMAGE_EXTRACT_AND_RUN=1
+          fi
+          npm run "$BUILD_SCRIPT" -- -- --locked
+      - name: Verify desktop services
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Assemble packages, checksums and SBOMs
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+          BUILD_PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: python tools/package-release.py "artifacts/ci/$BUILD_PLATFORM" --target "$RUST_TARGET"
+      - uses: actions/upload-artifact@v6
         with:
-          name: desktop-${{ runner.os }}-${{ runner.arch }}
-          path: src-tauri/target/release/bundle/
+          name: ai-cli-notify-${{ matrix.platform }}
+          path: artifacts/ci/${{ matrix.platform }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  release:
+    name: Stage GitHub Release draft
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ai-cli-notify-*
+          path: artifacts/downloads
+      - name: Verify packages and stage the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::Release tag must match package.json (v$version)"
+            exit 1
+          fi
+
+          mkdir -p artifacts/release
+          for platform in windows-x64 macos-arm64 linux-x64; do
+            folder="artifacts/downloads/ai-cli-notify-$platform"
+            (cd "$folder" && sha256sum --check SHA256SUMS)
+            cp "$folder"/ai-cli-notify-* artifacts/release/
+            for report in cli.cdx.json desktop.cdx.json license-inventory.json third-party-notices.zip; do
+              cp "$folder/$report" "artifacts/release/$platform-$report"
+            done
+          done
+          (cd artifacts/release && sha256sum -- * > artifacts.sha256)
+
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"; then
+            if [[ "$draft" != true ]]; then
+              echo "::error::Release $RELEASE_TAG is already published"
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" artifacts/release/* --clobber
+          else
+            gh release create "$RELEASE_TAG" artifacts/release/* --verify-tag --draft --generate-notes
+          fi

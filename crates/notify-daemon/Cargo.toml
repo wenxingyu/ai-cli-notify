@@ -18,7 +18,7 @@ notify-sources = { path = "../notify-sources" }
 chrono.workspace = true
 ctrlc = { version = "3", features = ["termination"] }
 fs2.workspace = true
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

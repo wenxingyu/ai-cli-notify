@@ -380,6 +380,72 @@ fn one_ten_and_hundred_concurrent_codex_sessions_process_independently() {
 }
 
 #[test]
+fn native_backend_delivers_each_source_once_across_distinct_roots() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = Options::new(temp.path().to_owned());
+    let claude = temp.path().join("claude/project/claude.jsonl");
+    let codex = temp.path().join("codex/sessions/2026/codex.jsonl");
+    let gemini = temp.path().join("gemini/project/chats/session-a.json");
+    options.claude_root = Some(temp.path().join("claude"));
+    options.codex_home = Some(temp.path().join("codex"));
+    options.gemini_root = Some(temp.path().join("gemini"));
+    options.claude_quiet_ms = 500;
+    options.gemini_quiet_ms = 500;
+    options.codex_backend = CodexBackend::Sessions;
+    let mut engine = Engine::new(options);
+    let sample: Vec<_> = include_str!("../../../tests/fixtures/claude/tool-cycle.jsonl")
+        .lines()
+        .collect();
+    append(&claude, format!("{}\n", sample[..3].join("\n")).as_bytes());
+    rows(
+        &codex,
+        &[meta("codex-root"), turn("task_started", "one", "")],
+    );
+    let user = json!({"type":"user","timestamp":"2026-12-03T00:00:00Z","content":"hello"});
+    let snapshot = |messages| json!({"sessionId":"gemini-root","messages":messages}).to_string();
+    append(&gemini, snapshot(vec![user.clone()]).as_bytes());
+
+    let mut backend = Backend::default();
+    backend.sync(&engine.roots(), false).unwrap();
+    assert!(output(&engine.update(scan(), 2000).events).is_empty());
+    assert!(output(&engine.update(Changes::default(), 2600).events).is_empty());
+    std::thread::scope(|scope| {
+        scope.spawn(|| append(&claude, format!("{}\n", sample[3]).as_bytes()));
+        scope.spawn(|| rows(&codex, &[turn("task_complete", "one", "codex done")]));
+        scope.spawn(|| {
+            let answer =
+                json!({"type":"gemini","timestamp":"2026-12-03T00:00:01Z","content":"gemini done"});
+            fs::write(&gemini, snapshot(vec![user, answer])).unwrap();
+        });
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut seen = std::collections::HashSet::new();
+    let mut events = Vec::new();
+    let paths = [&claude, &codex, &gemini];
+    while seen.len() < paths.len() {
+        let changes = backend.wait(Duration::from_millis(100));
+        for path in paths {
+            if changes.paths.contains(path) {
+                seen.insert(path);
+            }
+        }
+        events.extend(engine.update(changes, 2800).events);
+        assert!(
+            Instant::now() < deadline,
+            "missing native events for some roots"
+        );
+    }
+    assert_eq!(output(&events), ["codex done"]);
+    assert!(output(&engine.update(Changes::default(), 3299).events).is_empty());
+    events.extend(engine.update(Changes::default(), 3300).events);
+    let mut completions = output(&events);
+    completions.sort_unstable();
+    assert_eq!(completions, ["codex done", "gemini done", "检查完成。"]);
+    assert!(output(&engine.update(scan(), 5000).events).is_empty());
+}
+
+#[test]
 fn codex_async_ack_remains_pending_across_sync_answers_and_releases_on_source_resume() {
     let resumes = [
         json!({"type":"response_item","payload":{"type":"message","role":"user","content":"continue"}}),

@@ -631,8 +631,8 @@ fn respond(mut stream: TcpStream) {
 
 fn stats(mut durations: Vec<f64>) -> Value {
     durations.sort_by(f64::total_cmp);
-    let at = |p: f64| durations[((durations.len() - 1) as f64 * p).round() as usize];
-    json!({"n":durations.len(),"p50_ms":at(0.50),"p95_ms":at(0.95),"p99_ms":at(0.99)})
+    let at = |percent: usize| durations[(durations.len() * percent).div_ceil(100) - 1];
+    json!({"n":durations.len(),"p50_ms":at(50),"p95_ms":at(95),"p99_ms":at(99),"max_ms":at(100)})
 }
 
 #[test]

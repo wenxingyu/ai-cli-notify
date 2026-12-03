@@ -20,7 +20,7 @@ assert(!processes.stdout.includes('ai-cli-complete-notify.exe'), 'Close an exist
 
 const scratch = await realpath(tmpdir());
 const profile = await mkdtemp(path.join(scratch, 'p6-native-'));
-const artifacts = path.join(root, 'artifacts/p6/native');
+const artifacts = path.resolve(process.argv[3] ?? path.join(root, 'artifacts/p6/native'));
 await mkdir(artifacts, { recursive: true });
 const defaults = JSON.parse(await readFile(path.join(root, 'tests/fixtures/config/settings-defaults.json'), 'utf8'));
 const requests = [];
@@ -163,7 +163,11 @@ try {
   await until(() => windowState(first.pid).startsWith('visible'),'single-instance restores original window');
   events.push('CLI configuration controls native close-to-tray and a second launch restores the original window');
 
-  if ((clickNative(first.pid,'03 Integrations') || clickNative(first.pid,'Integrations')) && await until(() => clickNative(first.pid,'Send'), 'native Test panel button').catch(() => false)) {
+  const openedIntegrations = await until(
+    () => clickNative(first.pid,'03 Integrations') || clickNative(first.pid,'Integrations'),
+    'native Integrations page',
+  ).catch(() => false);
+  if (openedIntegrations && await until(() => clickNative(first.pid,'Send'), 'native Test panel button').catch(() => false)) {
     await until(() => requests.some((body) => body.includes('Test notification')), 'native WebView2 test delivery');
     events.push('WebView2 Test button delivered to the mock HTTP channel without Node on PATH');
   } else {

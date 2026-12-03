@@ -49,7 +49,7 @@ def process_sample(process):
     return cpu, int(rss) * 1024, None
 
 
-def run_case(command, count, idle_seconds, turns):
+def run_case(command, count, idle_seconds, idle_samples, turns):
     with tempfile.TemporaryDirectory(prefix="ai-notify-p3-") as directory:
         home = Path(directory)
         root = home / ".codex" / "sessions"
@@ -92,8 +92,19 @@ def run_case(command, count, idle_seconds, turns):
                     time.sleep(0.05)
                 began = time.monotonic()
                 cpu_before, rss_before, _ = process_sample(process)
-                time.sleep(idle_seconds)
-                cpu_idle, rss_idle, _ = process_sample(process)
+                last_wall, last_cpu = began, cpu_before
+                idle_windows = []
+                for index in range(idle_samples):
+                    deadline = began + idle_seconds * (index + 1) / idle_samples
+                    time.sleep(max(0, deadline - time.monotonic()))
+                    cpu_idle, rss_idle, _ = process_sample(process)
+                    current_wall = time.monotonic()
+                    idle_windows.append({
+                        "wall_seconds": current_wall - last_wall,
+                        "one_core_percent": 100 * (cpu_idle - last_cpu) / (current_wall - last_wall),
+                        "working_set_bytes": rss_idle,
+                    })
+                    last_wall, last_cpu = current_wall, cpu_idle
                 wall = time.monotonic() - began
 
                 burst_started = time.monotonic()
@@ -127,6 +138,7 @@ def run_case(command, count, idle_seconds, turns):
                 return {
                     "sessions": count, "idle_seconds": wall, "idle_cpu_seconds": cpu_idle - cpu_before,
                     "idle_one_core_percent": 100 * (cpu_idle - cpu_before) / wall,
+                    "idle_windows": idle_windows,
                     "working_set_before_idle_bytes": rss_before, "working_set_after_idle_bytes": rss_idle,
                     "working_set_after_burst_bytes": rss_after, "peak_working_set_bytes": peak,
                     "burst_expected_turns": expected, "burst_turns": processed,
@@ -143,12 +155,13 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--upstream", type=Path, help="Isolated upstream ai-reminder.js")
     parser.add_argument("--idle-seconds", type=float, default=10)
+    parser.add_argument("--idle-samples", type=int, default=1)
     parser.add_argument("--turns", type=int, default=10)
     parser.add_argument("--sessions", type=int, nargs="+", default=[1, 10, 100])
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if args.idle_seconds <= 0 or args.turns < 1 or any(n < 1 for n in args.sessions):
-        parser.error("idle duration, turn and session counts must be positive")
+    if args.idle_seconds <= 0 or args.idle_samples < 1 or args.turns < 1 or any(n < 1 for n in args.sessions):
+        parser.error("idle duration, sample, turn and session counts must be positive")
     commands = {"rust": [str(args.binary.resolve())]}
     if args.upstream:
         commands["upstream"] = ["node", str(args.upstream.resolve())]
@@ -156,7 +169,7 @@ def main():
     for name, command in commands.items():
         report["scenarios"][name] = []
         for count in args.sessions:
-            sample = run_case(command, count, args.idle_seconds, args.turns)
+            sample = run_case(command, count, args.idle_seconds, args.idle_samples, args.turns)
             report["scenarios"][name].append(sample)
             print(f"{name}: {count} sessions, {sample['burst_turns']}/{sample['burst_expected_turns']} "
                   f"results ({sample['burst_status']})", file=sys.stderr, flush=True)

@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import statistics
 import subprocess
 import tempfile
 import time
@@ -46,8 +45,11 @@ def stats(values):
     data = sorted(values)
     if not data:
         return None
-    return dict(n=len(data), min=data[0], p50=statistics.median(data),
-                p95=data[(95 * len(data) + 99) // 100 - 1], max=data[-1])
+    def percentile(percent):
+        return data[(percent * len(data) + 99) // 100 - 1]
+
+    return dict(n=len(data), min=data[0], p50=percentile(50), p95=percentile(95),
+                p99=percentile(99), max=data[-1])
 
 
 def sample(workload, directory):
