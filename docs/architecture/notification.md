@@ -1,5 +1,22 @@
 # Notification
 
+## P4 当前实现
+
+CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的 `submit` 返回 `DeliveryTicket`，调用方可在其他工作完成后取结果。每进程最多 32 个待处理请求和 4 个正在分发的请求。单次请求的内置渠道并行运行，Webhook 同渠道按 URL 顺序发送。受限队列已满时返回 `WouldBlock`。P1 的持久化 Claim 覆盖整次投递。
+
+| 层 | 行为 |
+| --- | --- |
+| Routing | 继承 P0 的 Source、阈值和渠道开关，Webhook 优先使用 Source ENV、Source 设置、全局 ENV、全局设置，最后检查旧 Feishu ENV。 |
+| ChannelAdapter | 内置 HTTP、SMTP 和平台实现通过统一请求与结果工作。Telegram 单独提供只读 `getMe` / `getChat` 检查。 |
+| DeliveryTicket | 队列接收和渠道结果独立。渠道报告 `not_sent`、`sent`、`confirmed`、`rejected` 或 `unknown`，Webhook 另包含脱敏的目标索引、格式、HTTP 状态和尝试数。 |
+| Retry | Webhook 最多两次 HTTP 429/5xx 补发，使用同目标的稳定幂等键。网络结果未知时停止补发。Telegram 仅在业务明确拒绝格式后发送一次纯文本。其余渠道单次发送。 |
+| Claim | 任一结果已送或对端结果未知时记入去重窗口。由此避免一次部分成功后的整批重发。明确的全失败释放 Claim。 |
+| Summary | 两个 worker 和 8 位队列。默认摘要预算为 0 ms，渠道使用可立即取得的摘要或原文。正数 `summary.deliveryBudgetMs` 显式恢复网络渠道的有限等待，桌面和声音仍立即启动。 |
+
+平台侧使用 Windows WinRT Toast 与原生 Shell Balloon、macOS 系统通知或打包宿主桥、Linux Freedesktop 通知及 WSL 的 Windows interop。Windows Toast 依赖通知设置和应用注册。平台接受不代表用户已看到横幅。详细验证和部署边界见 [P4 验收报告](../migration/P4-acceptance-report.md)。
+
+## P0 设计基线
+
 默认沿用来源开关与阈值、global AND per-Source 渠道路由、通知类别、摘要内容选择及旧版标题和响应。对于旧 `force` 和测试直发保留边界。用户偏好的安全存储、重试预算和持久化策略属于后续设计评审。
 
 | 阶段 | 合同 |

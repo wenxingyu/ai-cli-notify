@@ -1,0 +1,40 @@
+{
+  "antigravity": {
+    "light": "img_v3_0217s_1904488d-ea92-4aaa-8f4e-73569b94608g"
+  },
+  "grok cli": {
+    "light": "img_v3_0217s_97a55dc7-ffa2-4100-b10a-361204d8dddg"
+  },
+  "deepseek harness": {
+    "light": "img_v3_0217k_08a616d9-b683-41cf-ab9e-1ba8ac77de1g",
+    "dark": "img_v3_0217k_08a616d9-b683-41cf-ab9e-1ba8ac77de1g"
+  },
+  "zcode": {
+    "light": "img_v3_0215i_61c21733-9f18-4807-a8ff-72c8f67e5b2g",
+    "dark": "img_v3_0215i_61c21733-9f18-4807-a8ff-72c8f67e5b2g"
+  },
+  "codex": {
+    "light": "img_v3_02u8_e7160911-b3b6-49fe-98b6-4fcf92f857fg",
+    "dark": "img_v3_02u8_789a1ca1-bfe3-4091-a2a3-55a264d2383g"
+  },
+  "opencode": {
+    "light": "img_v3_02104_f9d256c4-a7c9-4631-854d-d66d72b6159g",
+    "dark": "img_v3_02104_f9d256c4-a7c9-4631-854d-d66d72b6159g"
+  },
+  "claude": {
+    "light": "img_v3_02u8_5ee72144-4bc3-4242-add0-e60ac3ad800g",
+    "dark": "img_v3_02u8_5ee72144-4bc3-4242-add0-e60ac3ad800g"
+  },
+  "claudecode": {
+    "light": "img_v3_02u8_5ee72144-4bc3-4242-add0-e60ac3ad800g",
+    "dark": "img_v3_02u8_5ee72144-4bc3-4242-add0-e60ac3ad800g"
+  },
+  "gemini": {
+    "light": "img_v3_02u8_273239e1-26d9-4a32-b27a-b54fc1807c5g",
+    "dark": "img_v3_02u8_273239e1-26d9-4a32-b27a-b54fc1807c5g"
+  },
+  "geminicli": {
+    "light": "img_v3_02u8_273239e1-26d9-4a32-b27a-b54fc1807c5g",
+    "dark": "img_v3_02u8_273239e1-26d9-4a32-b27a-b54fc1807c5g"
+  }
+}

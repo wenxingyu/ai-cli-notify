@@ -147,6 +147,7 @@ impl Settings {
             value_urls(&self.source(source)["webhookUrls"]),
             split_urls(env.get(self.env_name("webhook", "urlsEnv", "WEBHOOK_URLS"))),
             value_urls(&global["urls"]),
+            split_urls(env.get(self.env_name("feishu", "webhookUrlEnv", "FEISHU_WEBHOOK_URL"))),
         ] {
             if !urls.is_empty() {
                 return urls;

@@ -197,11 +197,17 @@ fn deliver(runtime: &Runtime, logger: &Logger, note: Notification) {
             let message = if let Some(reason) = report.reason {
                 format!("skipped: {reason}")
             } else {
-                format!(
+                let mut status = format!(
                     "sent: {}/{}",
                     report.results.iter().filter(|result| result.ok).count(),
                     report.results.len()
-                )
+                );
+                for result in report.results.iter().filter(|result| !result.ok) {
+                    if let Some(error) = &result.error {
+                        status.push_str(&format!(" {}: {error}", result.channel));
+                    }
+                }
+                status
             };
             logger.line(&format!("[watch][{}] {message}", note.source));
         }

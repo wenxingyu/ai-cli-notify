@@ -9,6 +9,8 @@ members = [
     "crates/notify-sources",
     "crates/notify-parser",
     "crates/notify-watch",
+    "crates/notify-channels",
+    "crates/notify-summary",
 ]
 default-members = ["crates/notify-cli"]
 resolver = "2"
@@ -25,3 +27,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 tempfile = "3"
+ureq = { version = "3.5", features = ["json"] }

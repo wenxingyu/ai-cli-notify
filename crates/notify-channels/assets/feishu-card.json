@@ -1,0 +1,55 @@
+{
+  "schema": "2.0",
+  "config": {
+    "update_multi": true,
+    "style": {
+      "text_size": {
+        "normal_v2": {
+          "default": "normal",
+          "pc": "normal",
+          "mobile": "heading"
+        }
+      }
+    }
+  },
+  "body": {
+    "direction": "vertical",
+    "horizontal_spacing": "8px",
+    "vertical_spacing": "8px",
+    "horizontal_align": "left",
+    "vertical_align": "top",
+    "padding": "12px 12px 12px 12px",
+    "elements": [
+      {
+        "tag": "markdown",
+        "content": "**完成时间**：${COMPLETE_TIME}",
+        "text_align": "left",
+        "text_size": "normal_v2",
+        "margin": "0px 0px 0px 0px"
+      },
+      {
+        "tag": "markdown",
+        "content": "**耗时**：${SPENT_TIME}",
+        "text_align": "left",
+        "text_size": "normal_v2",
+        "margin": "0px 0px 0px 0px"
+      }
+    ]
+  },
+  "header": {
+    "title": {
+      "tag": "plain_text",
+      "content": "${CLI_NAME} 完成任务"
+    },
+    "subtitle": {
+      "tag": "plain_text",
+      "content": "${FOLDER_NAME}"
+    },
+    "template": "wathet",
+    "icon": {
+      "tag": "custom_icon",
+      "img_key": "${logo}"
+    },
+    "padding": "12px 12px 12px 12px"
+  }
+}

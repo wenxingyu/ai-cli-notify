@@ -1,0 +1,28 @@
+[package]
+name = "notify-channels"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+notify-config = { path = "../notify-config" }
+notify-core = { path = "../notify-core" }
+notify-state = { path = "../notify-state" }
+notify-summary = { path = "../notify-summary" }
+notify-types = { path = "../notify-types" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+regex = "1"
+url = "2"
+base64 = "0.22"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_System_WinRT"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Media_Multimedia"] }
+
+[dev-dependencies]
+tempfile.workspace = true
