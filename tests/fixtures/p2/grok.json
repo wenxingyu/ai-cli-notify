@@ -1,0 +1,18 @@
+[
+  {
+    "hookEventName": "user_prompt_submit",
+    "sessionId": "grok-safe",
+    "promptId": "prompt-safe",
+    "cwd": "<project>",
+    "timestamp": "2024-01-01T00:00:00Z"
+  },
+  {
+    "hookEventName": "stop",
+    "reason": "end_turn",
+    "sessionId": "grok-safe",
+    "promptId": "prompt-safe",
+    "cwd": "<project>",
+    "timestamp": "2024-01-01T00:00:01Z",
+    "lastAssistantMessage": "Reviewed the sample."
+  }
+]

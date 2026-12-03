@@ -1,0 +1,10 @@
+[
+  {
+    "hook_event_name": "AfterAgent",
+    "session_id": "gemini-safe",
+    "transcript_path": "<project>/chats/session-safe.json",
+    "cwd": "<project>",
+    "prompt": "Review the sample.",
+    "prompt_response": "Reviewed the sample."
+  }
+]

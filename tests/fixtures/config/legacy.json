@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "Fixture",
+    "version": "1.0",
+    "description": "P0 fixture"
+  },
+  "notification": {
+    "feishu": {
+      "enabled": "false",
+      "webhook_url": " https://notify.example.invalid/fixture "
+    },
+    "telegram": {
+      "enabled": "true"
+    },
+    "sound": {
+      "enabled": false
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{"type":"user","entrypoint":"cli","message":{"content":[{"type":"text","text":"请完成检查"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"正在检查"},{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"fixture.txt"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"检查完成。"}]}}

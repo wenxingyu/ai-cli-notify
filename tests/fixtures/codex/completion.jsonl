@@ -1,0 +1,4 @@
+{"type":"session_meta","payload":{"id":"fixture-session","source":"cli"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"fixture-turn"}}
+{"type":"event_msg","payload":{"type":"user_message","message":"Check fixture","turn_id":"fixture-turn"}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"fixture-turn","last_agent_message":"Fixture completion"}}

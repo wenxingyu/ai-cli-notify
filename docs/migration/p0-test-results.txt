@@ -1,0 +1,56 @@
+P0 / 2026-12-03 / c881bcc0eac1bccc83fef05c6929ad959f1661c6
+Windows build 26200, Node v24.16.0
+node --test --test-reporter=tap tests/compatibility/cli.test.cjs tests/integration/upstream-engine.test.cjs (exit 0)
+
+TAP version 13
+# Subtest: CLI-01 paths, unknown command and Hook stdout contracts
+ok 1 - CLI-01 paths, unknown command and Hook stdout contracts
+  ---
+  duration_ms: 22449.187
+  type: 'test'
+  ...
+# Subtest: CLI-02 default, legacy, UTF-16 settings, shallow patch, and timer consumption
+ok 2 - CLI-02 default, legacy, UTF-16 settings, shallow patch, and timer consumption
+  ---
+  duration_ms: 13481.8568
+  type: 'test'
+  ...
+# Subtest: W-CLAUDE completion waits across the tool cycle
+ok 3 - W-CLAUDE completion waits across the tool cycle
+  ---
+  duration_ms: 3576.5813
+  type: 'test'
+  ...
+# Subtest: W-JSONL follows partial append and reads a file after observed truncation
+ok 4 - W-JSONL follows partial append and reads a file after observed truncation
+  ---
+  duration_ms: 3891.4843
+  type: 'test'
+  ...
+# Subtest: I-DELIVERY webhook and Gotify dispatch concurrently
+ok 5 - I-DELIVERY webhook and Gotify dispatch concurrently
+  ---
+  duration_ms: 192.0931
+  type: 'test'
+  ...
+# Subtest: W-REATTACH rediscovers an evicted growing session with unchanged mtime
+ok 6 - W-REATTACH rediscovers an evicted growing session with unchanged mtime
+  ---
+  duration_ms: 1913.811
+  type: 'test'
+  ...
+# Subtest: W-GEMINI AfterAgent context and live Watch share a completion across cwd values
+ok 7 - W-GEMINI AfterAgent context and live Watch share a completion across cwd values
+  ---
+  duration_ms: 1035.4688
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 36098.6631

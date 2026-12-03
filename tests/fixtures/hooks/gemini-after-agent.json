@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "AfterAgent",
+  "session_id": "fixture-gemini",
+  "transcript_path": "<home>/.gemini/tmp/project/chats/session-fixture.json",
+  "prompt": "Fixture question",
+  "prompt_response": "Fixture answer"
+}

@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "id": "RETRY-503",
+      "provider": "webhook",
+      "responses": [
+        503,
+        200
+      ],
+      "expectedRequests": 2
+    },
+    {
+      "id": "I-DELIVERY",
+      "channels": [
+        "webhook",
+        "gotify"
+      ],
+      "releaseAfter": 2,
+      "expectedResults": {
+        "webhook": true,
+        "gotify": true
+      }
+    },
+    {
+      "id": "V13",
+      "channels": [
+        "webhook",
+        "gotify"
+      ],
+      "responses": [
+        503,
+        200
+      ],
+      "expected": "successful peer undoes no successful claim; preserve per-target failure evidence"
+    }
+  ]
+}

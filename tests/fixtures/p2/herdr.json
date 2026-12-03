@@ -1,0 +1,16 @@
+[
+  {
+    "hook_source": "herdr-plugin",
+    "hook_event_name": "session.idle",
+    "session_id": "herdr-safe",
+    "cwd": "<project>",
+    "assistant_message": "Reviewed the sample."
+  },
+  {
+    "hook_source": "herdr-plugin",
+    "hook_event_name": "session.error",
+    "session_id": "herdr-safe",
+    "cwd": "<project>",
+    "error_message": "Tool unavailable in test."
+  }
+]

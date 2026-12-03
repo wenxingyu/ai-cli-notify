@@ -1,0 +1,307 @@
+use super::{
+    apply_event_blocks, find_in_blocks, hook_completion, jsonl_head, jsonl_tail, migrate_flat,
+    optional, owned_command, path_at, str_at, task_error, text, timestamp,
+};
+use crate::adapter::{command_hook, hook_event, pretty, require_object};
+use crate::{
+    config, Event, EventKind, HookCall, HookEvent, HookStatus, InstallContext, Origin, Result,
+    SourceAdapter, SourceId,
+};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+pub(crate) struct Claude;
+const ID: SourceId = SourceId::Claude;
+
+impl SourceAdapter for Claude {
+    fn source_id(&self) -> SourceId {
+        ID
+    }
+    fn settings_path(&self, ctx: &InstallContext) -> PathBuf {
+        ctx.home.join(".claude/settings.json")
+    }
+    fn executables(&self) -> &[&str] {
+        &["claude"]
+    }
+    fn install_hooks(&self, ctx: &InstallContext) -> Result<HookStatus> {
+        edit(self, ctx, true)
+    }
+    fn uninstall_hooks(&self, ctx: &InstallContext) -> Result<HookStatus> {
+        edit(self, ctx, false)
+    }
+    fn hook_status(&self, ctx: &InstallContext) -> Result<HookStatus> {
+        let path = self.settings_path(ctx);
+        let found = config::read_json(&path)?.is_some_and(|root| {
+            let hooks = &root["hooks"];
+            hooks
+                .as_array()
+                .is_some_and(|list| list.iter().any(|v| owned_command(v, ID, ctx)))
+                || hooks.as_object().is_some_and(|events| {
+                    events
+                        .values()
+                        .any(|blocks| find_in_blocks(blocks, |entry| owned_command(entry, ID, ctx)))
+                })
+        });
+        Ok(HookStatus::new(path, found))
+    }
+    fn preview_hooks(&self, ctx: &InstallContext) -> Result<String> {
+        pretty(json!({"hooks":{"Stop":[{"hooks":[command_hook(ctx.command(ID, &["--force"])?)]}]}}))
+    }
+    fn parse_hook_event(&self, call: HookCall) -> Result<Option<HookEvent>> {
+        require_object(&call)?;
+        Ok(if call.json["hook_event_name"] == "Stop" {
+            hook_event(ID, call, "Stop")
+        } else {
+            None
+        })
+    }
+    fn normalize_event(&self, hook: HookEvent, _ctx: &InstallContext) -> Result<Option<Event>> {
+        let call = hook.call;
+        let value = &call.json;
+        if value["isSidechain"] == true
+            || value["agent_id"].as_str().is_some_and(|id| !id.is_empty())
+        {
+            return Ok(None);
+        }
+        let transcript = path_at(value, &["transcript_path"]);
+        let head = transcript
+            .as_deref()
+            .and_then(|p| jsonl_head(p, 64 * 1024).ok())
+            .unwrap_or_default();
+        let sdk = origin(value).or_else(|| head.iter().find_map(origin)) == Some(true);
+        if call.claude_only_interactive && sdk {
+            return Ok(None);
+        }
+
+        let mut output = text(&value["last_assistant_message"]);
+        let mut user = String::new();
+        if let Some(records) = transcript
+            .as_deref()
+            .and_then(|p| jsonl_tail(p, 256 * 1024).ok())
+        {
+            let mut turn = Turn::default();
+            for record in records {
+                turn.observe(&record, call.now.0);
+            }
+            if turn.waiting_on_tool
+                || (turn
+                    .user_at
+                    .is_some_and(|start| turn.assistant_at.is_none_or(|end| start > end))
+                    && output.is_empty())
+            {
+                return Ok(None);
+            }
+            if output.is_empty() {
+                output = turn.assistant;
+            }
+            user = turn.user;
+        }
+        if output.is_empty() {
+            return Ok(None);
+        }
+        let mut event = hook_completion(ID, value, call.now.0, output);
+        event.user_text = user;
+        if is_failure(&event.output) {
+            task_error(&mut event, "Claude");
+        } else {
+            event.task.get_or_insert_with(|| "Claude 完成".into());
+            event.delay_ms = std::env::var("CLAUDE_HOOK_NOTIFY_DELAY_MS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1200);
+        }
+        Ok(Some(event))
+    }
+}
+
+fn edit(adapter: &Claude, ctx: &InstallContext, install: bool) -> Result<HookStatus> {
+    let path = adapter.settings_path(ctx);
+    let desired = install
+        .then(|| ctx.command(ID, &["--force"]).map(command_hook))
+        .transpose()?;
+    config::edit_json(&path, install, |root| {
+        if let Some(list) = root.get_mut("hooks").and_then(Value::as_array_mut) {
+            if install {
+                root["hooks"] = migrate_flat(list)?;
+            } else {
+                list.retain(|v| !owned_command(v, ID, ctx));
+                return Ok(());
+            }
+        }
+        if !install && root.get("hooks").is_none() {
+            return Ok(());
+        }
+        let hooks = config::object_mut(root, "hooks")?;
+        let names: Vec<_> = hooks.keys().cloned().collect();
+        for event in names.into_iter().filter(|e| e != "Stop") {
+            if hooks[&event].is_array() {
+                apply_event_blocks(hooks, &event, None, |v| owned_command(v, ID, ctx))?;
+            }
+        }
+        apply_event_blocks(hooks, "Stop", desired, |v| owned_command(v, ID, ctx))
+    })?;
+    adapter.hook_status(ctx)
+}
+
+fn origin(record: &Value) -> Option<bool> {
+    let entry = str_at(record, &["entrypoint"]).to_ascii_lowercase();
+    let source = str_at(record, &["promptSource"]).to_ascii_lowercase();
+    if entry == "sdk-cli" || source == "sdk" {
+        Some(true)
+    } else if entry == "cli" || source == "typed" {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn is_failure(output: &str) -> bool {
+    let first = output
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    let first = first
+        .trim_start_matches(['⎿', '●', ' ', '✕', '⏺'])
+        .to_ascii_lowercase();
+    ["api error:", "error:", "error：", "错误:", "错误："]
+        .iter()
+        .any(|prefix| first.starts_with(prefix))
+        || [
+            "request failed",
+            "request error",
+            "authentication failed",
+            "authentication error",
+            "connection failed",
+            "connection error",
+            "network error",
+            "rate limit",
+            "timed out",
+            "permission denied",
+        ]
+        .iter()
+        .any(|prefix| {
+            first.strip_prefix(prefix).is_some_and(|tail| {
+                tail.chars()
+                    .next()
+                    .is_none_or(|ch| !ch.is_ascii_alphanumeric() && ch != '_')
+            })
+        })
+        || [
+            "负载已经达到上限",
+            "rate limit",
+            "overloaded",
+            "over capacity",
+            "internal server error",
+            "请求超时",
+            "timed out",
+        ]
+        .iter()
+        .any(|marker| output.to_lowercase().contains(marker))
+}
+
+#[derive(Default)]
+pub(crate) struct Turn {
+    sdk: bool,
+    user_at: Option<u64>,
+    assistant_at: Option<u64>,
+    due: Option<u64>,
+    waiting_on_tool: bool,
+    notified: bool,
+    cwd: Option<PathBuf>,
+    user: String,
+    assistant: String,
+}
+
+fn has_block(record: &Value, kind: &str) -> bool {
+    record["message"]["content"]
+        .as_array()
+        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == kind))
+}
+
+impl Turn {
+    fn observe(&mut self, record: &Value, now: u64) {
+        if record["isSidechain"] == true || record["agent_id"].as_str().is_some() {
+            return;
+        }
+        if origin(record) == Some(true) {
+            self.sdk = true;
+        }
+        if let Some(path) = path_at(record, &["cwd"]) {
+            self.cwd = Some(path);
+        }
+        let time = timestamp(&record["timestamp"]).unwrap_or(now);
+        match record["type"].as_str() {
+            Some("user") if has_block(record, "tool_result") => {
+                self.waiting_on_tool = true;
+                self.due = None;
+            }
+            Some("user") => {
+                self.user_at = Some(time);
+                self.assistant_at = None;
+                self.user = text(&record["message"]);
+                self.assistant.clear();
+                self.waiting_on_tool = false;
+                self.notified = false;
+                self.due = None;
+            }
+            Some("assistant") if has_block(record, "tool_use") => {
+                self.waiting_on_tool = true;
+                self.due = None;
+            }
+            Some("assistant") => {
+                let output = text(&record["message"]);
+                if !output.is_empty() {
+                    self.assistant_at = Some(time);
+                    self.assistant = output;
+                    self.waiting_on_tool = false;
+                }
+            }
+            _ => (),
+        }
+    }
+
+    pub(crate) fn ingest(&mut self, record: &Value, now: u64, quiet_ms: u64, seed: bool) {
+        if record["isSidechain"] == true || record["agent_id"].as_str().is_some() {
+            return;
+        }
+        let assistant = record["type"] == "assistant"
+            && !has_block(record, "tool_use")
+            && !text(&record["message"]).is_empty();
+        self.observe(record, now);
+        if assistant && !seed {
+            self.due = Some(now.saturating_add(quiet_ms.max(500)));
+        }
+    }
+
+    pub(crate) fn flush(
+        &mut self,
+        session: &str,
+        now: u64,
+        interactive_only: bool,
+    ) -> Option<Event> {
+        if (self.sdk && interactive_only)
+            || self.notified
+            || self.waiting_on_tool
+            || self.due.is_none_or(|due| due > now)
+        {
+            return None;
+        }
+        self.due = None;
+        let mut event = Event::new(ID, Origin::Watch, EventKind::Completed, now);
+        event.session_id = optional(session);
+        event.cwd = self.cwd.clone();
+        event.user_text = self.user.clone();
+        event.output = self.assistant.clone();
+        event.duration_ms = self
+            .assistant_at?
+            .checked_sub(self.user_at.unwrap_or(self.assistant_at?));
+        self.notified = true;
+        if is_failure(&event.output) {
+            task_error(&mut event, "Claude");
+        } else {
+            event.task = Some("Claude 完成".into());
+        }
+        Some(event)
+    }
+}

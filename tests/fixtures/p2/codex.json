@@ -1,0 +1,15 @@
+[
+  {
+    "hook_event_name": "UserPromptSubmit",
+    "session_id": "codex-safe",
+    "turn_id": "turn-1",
+    "cwd": "<project>"
+  },
+  {
+    "hook_event_name": "Stop",
+    "session_id": "codex-safe",
+    "turn_id": "turn-1",
+    "cwd": "<project>",
+    "last_assistant_message": "Reviewed the sample."
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "hook_event_name": "UserPromptSubmit",
+    "session_id": "zcode-safe",
+    "cwd": "<project>"
+  },
+  {
+    "hook_event_name": "Stop",
+    "session_id": "zcode-safe",
+    "cwd": "<project>",
+    "response": "Reviewed the sample."
+  }
+]

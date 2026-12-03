@@ -1,0 +1,20 @@
+[
+  {
+    "conversationId": "safe",
+    "invocationNum": 0,
+    "lastUserInput": "Review the sample.",
+    "workspacePaths": [
+      "<project>"
+    ]
+  },
+  {
+    "conversationId": "safe",
+    "terminationReason": "NO_TOOL_CALL",
+    "fullyIdle": true,
+    "lastUserInput": "Review the sample.",
+    "finalModelOutput": "Reviewed the sample.",
+    "workspacePaths": [
+      "<project>"
+    ]
+  }
+]

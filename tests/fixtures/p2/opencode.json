@@ -1,0 +1,26 @@
+[
+  {
+    "hook_source": "opencode-plugin",
+    "hook_event_name": "session.status",
+    "cwd": "<project>",
+    "session_id": "oc-safe",
+    "status": {
+      "type": "idle"
+    },
+    "assistant_message": "Reviewed the sample."
+  },
+  {
+    "hook_source": "opencode-plugin",
+    "hook_event_name": "session.idle",
+    "cwd": "<project>",
+    "session_id": "oc-safe",
+    "assistant_message": "Reviewed the sample."
+  },
+  {
+    "hook_source": "opencode-plugin",
+    "hook_event_name": "session.error",
+    "cwd": "<project>",
+    "session_id": "oc-safe",
+    "error_message": "Tool unavailable in test."
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "hook_event_name": "Stop",
+    "session_id": "claude-safe",
+    "cwd": "<project>",
+    "entrypoint": "cli",
+    "last_assistant_message": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Reviewed the sample."
+        }
+      ]
+    }
+  }
+]

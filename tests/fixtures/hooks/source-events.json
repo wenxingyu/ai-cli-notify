@@ -1,0 +1,77 @@
+{
+  "claude": {
+    "hook_event_name": "Stop",
+    "session_id": "c1",
+    "last_assistant_message": "Fixture answer"
+  },
+  "codex": {
+    "hook_event_name": "Stop",
+    "session_id": "fixture-session",
+    "turn_id": "fixture-turn",
+    "last_assistant_message": "Fixture completion"
+  },
+  "opencode": {
+    "hook_source": "opencode-plugin",
+    "hook_event_name": "session.idle",
+    "session_id": "o1",
+    "assistant_message": "Fixture answer"
+  },
+  "herdr": {
+    "hook_source": "herdr-plugin",
+    "hook_event_name": "session.error",
+    "session_id": "h1",
+    "error_message": "Fixture error"
+  },
+  "zcode": [
+    {
+      "hook_event_name": "UserPromptSubmit",
+      "session_id": "z1"
+    },
+    {
+      "hook_event_name": "Stop",
+      "session_id": "z1",
+      "last_assistant_message": "Fixture answer"
+    }
+  ],
+  "deepseek": {
+    "hook_event_name": "TurnEnd",
+    "reason": "completed",
+    "session_id": "d1",
+    "turn_id": 1,
+    "cwd": "<scratch-project>",
+    "started_at": 1700000000000,
+    "completed_at": 1700000001000,
+    "last_assistant_message": "Fixture answer"
+  },
+  "grok": [
+    {
+      "hookEventName": "user_prompt_submit",
+      "sessionId": "g1",
+      "promptId": "p1",
+      "cwd": "<scratch-project>",
+      "timestamp": "2024-01-01T00:00:00Z"
+    },
+    {
+      "hookEventName": "stop",
+      "sessionId": "g1",
+      "promptId": "p1",
+      "reason": "end_turn",
+      "cwd": "<scratch-project>",
+      "timestamp": "2024-01-01T00:00:01Z",
+      "lastAssistantMessage": "Fixture answer"
+    }
+  ],
+  "antigravity": [
+    {
+      "conversationId": "a1",
+      "lastUserInput": "Check fixture"
+    },
+    {
+      "conversationId": "a1",
+      "lastUserInput": "Check fixture",
+      "terminationReason": "model_stop",
+      "fullyIdle": true,
+      "finalModelOutput": "Fixture answer"
+    }
+  ]
+}

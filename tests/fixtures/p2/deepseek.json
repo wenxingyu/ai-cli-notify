@@ -1,0 +1,13 @@
+[
+  {
+    "hook_event_name": "TurnEnd",
+    "reason": "completed",
+    "session_id": "deepseek-safe",
+    "turn_id": 1,
+    "cwd": "<project>",
+    "started_at": 1700000000000,
+    "completed_at": 1700000001000,
+    "user_prompt": "Review the sample.",
+    "last_assistant_message": "Reviewed the sample."
+  }
+]

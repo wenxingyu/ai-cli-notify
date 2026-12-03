@@ -1,0 +1,500 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI CLI Complete Notify v2.20.0 settings reference",
+  "description": "Descriptive structure for canonical settings. Upstream does not enforce this schema.",
+  "$defs": {
+    "source": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minDurationMinutes": {
+          "type": "number"
+        },
+        "onlyInteractive": {
+          "type": "boolean"
+        },
+        "webhookUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "channels": {
+          "type": "object",
+          "properties": {
+            "webhook": {
+              "type": "boolean"
+            },
+            "telegram": {
+              "type": "boolean"
+            },
+            "sound": {
+              "type": "boolean"
+            },
+            "desktop": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": "boolean"
+            },
+            "gotify": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 2
+        },
+        "app": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": true
+        },
+        "format": {
+          "type": "object",
+          "properties": {
+            "includeSourcePrefixInTitle": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "apiUrl": {
+              "type": "string"
+            },
+            "apiKey": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "timeoutMs": {
+              "type": "number"
+            },
+            "maxTokens": {
+              "type": "number"
+            },
+            "prompt": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
+        "ui": {
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string"
+            },
+            "closeBehavior": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "tray",
+                "exit"
+              ]
+            },
+            "autostart": {
+              "type": "boolean"
+            },
+            "silentStart": {
+              "type": "boolean"
+            },
+            "showUserGuide": {
+              "type": "boolean"
+            },
+            "watchLogRetentionDays": {
+              "type": "number"
+            },
+            "autoFocusOnNotify": {
+              "type": "boolean"
+            },
+            "forceMaximizeOnFocus": {
+              "type": "boolean"
+            },
+            "focusTarget": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "vscode",
+                "terminal"
+              ]
+            },
+            "confirmAlert": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": true
+            },
+            "notificationMode": {
+              "type": "string",
+              "enum": [
+                "hooks",
+                "watch"
+              ]
+            },
+            "hideDockIcon": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "channels": {
+          "type": "object",
+          "properties": {
+            "webhook": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "urls": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "urlsEnv": {
+                  "type": "string"
+                },
+                "useFeishuCard": {
+                  "type": "boolean"
+                },
+                "useFeishuCardEnv": {
+                  "type": "string"
+                },
+                "includeOutputWhenSummary": {
+                  "type": "boolean"
+                },
+                "includeOutputWhenSummaryEnv": {
+                  "type": "string"
+                },
+                "outputMaxLength": {
+                  "type": "number"
+                },
+                "outputMaxLengthEnv": {
+                  "type": "string"
+                },
+                "cardTemplatePath": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "telegram": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "botToken": {
+                  "type": "string"
+                },
+                "chatId": {
+                  "type": "string"
+                },
+                "botTokenEnv": {
+                  "type": "string"
+                },
+                "chatIdEnv": {
+                  "type": "string"
+                },
+                "proxyUrl": {
+                  "type": "string"
+                },
+                "proxyEnvCandidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": true
+            },
+            "sound": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "tts": {
+                  "type": "boolean"
+                },
+                "fallbackBeep": {
+                  "type": "boolean"
+                },
+                "useCustom": {
+                  "type": "boolean"
+                },
+                "customPath": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "desktop": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "balloonMs": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": true
+            },
+            "email": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "host": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "number"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "user": {
+                  "type": "string"
+                },
+                "pass": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "hostEnv": {
+                  "type": "string"
+                },
+                "portEnv": {
+                  "type": "string"
+                },
+                "secureEnv": {
+                  "type": "string"
+                },
+                "userEnv": {
+                  "type": "string"
+                },
+                "passEnv": {
+                  "type": "string"
+                },
+                "fromEnv": {
+                  "type": "string"
+                },
+                "toEnv": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "gotify": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "urlEnv": {
+                  "type": "string"
+                },
+                "appToken": {
+                  "type": "string"
+                },
+                "appTokenEnv": {
+                  "type": "string"
+                },
+                "priority": {
+                  "type": "object",
+                  "properties": {
+                    "complete": {
+                      "type": "number"
+                    },
+                    "confirm": {
+                      "type": "number"
+                    },
+                    "error": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              },
+              "additionalProperties": true
+            },
+            "feishu": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "webhookUrl": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "claude": {
+              "$ref": "#/$defs/source"
+            },
+            "codex": {
+              "$ref": "#/$defs/source"
+            },
+            "opencode": {
+              "$ref": "#/$defs/source"
+            },
+            "herdr": {
+              "$ref": "#/$defs/source"
+            },
+            "gemini": {
+              "$ref": "#/$defs/source"
+            },
+            "deepseek": {
+              "$ref": "#/$defs/source"
+            },
+            "grok": {
+              "$ref": "#/$defs/source"
+            },
+            "antigravity": {
+              "$ref": "#/$defs/source"
+            },
+            "zcode": {
+              "$ref": "#/$defs/source"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "version"
+      ]
+    },
+    {
+      "type": "object",
+      "not": {
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "const": 2
+          }
+        }
+      },
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
+        "notification": {
+          "type": "object",
+          "properties": {
+            "feishu": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ]
+                },
+                "webhook_url": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "telegram": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ]
+                }
+              },
+              "additionalProperties": true
+            },
+            "sound": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ]
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    }
+  ]
+}

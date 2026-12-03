@@ -1,0 +1,346 @@
+P0 / 2026-12-03 / c881bcc0eac1bccc83fef05c6929ad959f1661c6
+Windows build 26200, Node v24.16.0, npm 11.13.0
+Original archive; node --test --test-reporter tap tests/*.test.js (exit 1)
+Retained case outcomes and totals from stdout; detailed stacks and local paths omitted.
+
+ok 1 - sidebar exposes the About Project page after System
+ok 2 - app renders the About Project panel
+ok 3 - about project panel uses local reward and contact QR assets
+ok 4 - sidebar does not render a bottom project link
+ok 5 - about project link includes the GitHub logo
+ok 6 - about project panel checks GitHub Releases without changing platform behavior
+ok 7 - about project update check has bilingual status and action copy
+    ok 1 - reads only the final public reply of the matching Antigravity transcript turn
+ok 8 - Antigravity forwards normal idle completions and optional replies with deduplicated delivery
+ok 9 - Antigravity installs native PreInvocation and Stop handlers under one named entry
+ok 10 - Antigravity updates the managed path and removes only its own hook
+ok 11 - Antigravity preserves invalid and unmanaged hook configurations
+ok 12 - Antigravity passes paths with spaces and apostrophes to the POSIX hook shell # SKIP
+ok 13 - Antigravity refuses a symbolic link at the shared hook path # SKIP
+ok 14 - explicit env wins while implicit env preserves and reports inherited overrides
+ok 15 - main content scrolls vertically but clips horizontal channel overflow
+ok 16 - Claude SDK-derived Stop hooks are skipped while interactive hooks keep existing behavior
+ok 17 - Claude onlyInteractive defaults on and explicit false is preserved
+not ok 18 - Claude Hook CLI reads onlyInteractive from settings
+ok 19 - Claude Watch filters SDK sessions, supports opt-out, and still notifies for interactive sessions
+ok 20 - Claude Watch waits for final assistant text across tool_use and tool_result records
+ok 21 - Claude source UI exposes the onlyInteractive switch and localized copy
+ok 22 - lightweight log commands do not load the notification engine
+ok 23 - open-file --text opens an existing Unicode log path as a literal Notepad argument
+ok 24 - open-file reports a missing log instead of claiming success
+ok 25 - open-file reports launcher failure
+ok 26 - open-watch-log locates and opens the latest log in one invocation
+ok 27 - engine uses claims only for explicit Codex completion keys and preserves legacy dedupe routing
+ok 28 - engine sends only once when Codex hook and watch concurrently report a successful turn
+ok 29 - engine lets the waiting Codex candidate send when every channel in the first attempt fails
+ok 30 - engine releases a Codex claim after a synchronous notifier throw so the waiting candidate can send
+ok 31 - Codex CLI reads stdin and keeps notification diagnostics off its JSON stdout
+ok 32 - Codex CLI returns JSON and sends nothing for malformed or unrelated hook payloads
+ok 33 - Codex CLI preserves duration thresholds and isolates simultaneous sessions
+ok 34 - Codex CLI dedupes a session turn across processes without suppressing identical outputs elsewhere
+ok 35 - Codex Stop context uses the final assistant message and session/turn identity
+ok 36 - Codex only accepts valid Stop payloads for completion notifications
+ok 37 - Codex completion dedupe separates sessions and turns even when outputs are identical
+ok 38 - Codex prompt timing is isolated by session and turn and repeated Stop freezes duration
+ok 39 - Codex transcript metadata filters subagents and guardian sessions
+ok 40 - Codex delayed async Stop uses the matching task completion time for its threshold
+ok 41 - Codex goals suppress active and paused turns and allow completed goals
+ok 42 - Codex keeps goal state in the middle of long transcripts until a terminal update
+ok 43 - Codex install registers prompt timing and async Stop hooks under CODEX_HOME
+ok 44 - Codex install is idempotent and uninstall preserves other handlers and settings
+ok 45 - Codex preview does not write and status requires both hook events
+ok 46 - Codex install and uninstall refuse malformed hook configs without overwriting them
+ok 47 - Codex claims allow only one sender when processes race on the same turn
+ok 48 - Codex waiting candidate takes over after the first sender reports failure
+ok 49 - Codex waiting candidate takes over after the first sender reports throw
+ok 50 - Codex claims keep successful records for distinct turns written concurrently
+ok 51 - Codex claims recover from temporary Windows rename contention
+ok 52 - Codex waiting candidate recovers when its owner process exits unexpectedly
+ok 53 - Codex successful completion can be reclaimed after its dedupe window expires
+ok 54 - Codex expired lease can be taken over without the stale owner releasing its replacement
+ok 55 - summary timeout migrates the old 15s default to 30s
+ok 56 - summary timeout keeps explicit custom values
+ok 57 - Desktop status finds only fixture entry points without running dsh or inspecting processes
+ok 58 - Desktop status expands DSH_HOME tilde relative to the injected home
+ok 59 - Desktop registered state requires dependency, selected bundle and matching real path
+ok 60 - Desktop status treats a partial registration without the dependency as unknown
+ok 61 - Desktop status treats a partial registration without the bundle as unknown
+ok 62 - Desktop status reports unknown when a declared registration cannot be resolved
+ok 63 - Desktop mount checks processes before generating or invoking the local bundle
+not ok 64 - Desktop mount refuses a running main before writing local files
+not ok 65 - Desktop mount refuses a running helper before writing local files
+not ok 66 - Desktop mount refuses a running host before writing local files
+ok 67 - Desktop mount fails closed when process discovery reports nonzero
+ok 68 - Desktop mount fails closed when process discovery reports throw
+ok 69 - Desktop mount refuses an uninitialized profile without creating it
+ok 70 - Desktop mount refuses an invalid profile without overwriting it: { invalid JSON
+ok 71 - Desktop mount refuses an invalid profile without overwriting it: {"dsh":{"profile":{"bundles":{}}}}
+ok 72 - Desktop mount refuses an invalid profile without overwriting it: {"dependencies":[],"dsh":{"profile":{"bundles":[]}}}
+ok 73 - Desktop mount retains the manual route on unsupported win32
+ok 74 - Desktop mount retains the manual route on unsupported linux
+not ok 75 - Desktop discovery refuses a non-executable app entry even when the dsh file exists
+ok 76 - Desktop mount does not invoke dsh when local bundle generation fails
+ok 77 - Desktop mount reports a dsh timeout without claiming registration
+ok 78 - Desktop mount reports a dsh nonzero without claiming registration
+ok 79 - Desktop installation timeout cancels only its injected child process group
+ok 80 - Desktop mount verifies registration after a successful dsh exit: missing-registration
+ok 81 - Desktop mount verifies registration after a successful dsh exit: foreign-link
+ok 82 - Desktop default process discovery uses the injected runner for ps before dsh
+ok 83 - DeepSeek CLI passes native reply and user prompt to AI summary while keeping stdout clean
+ok 84 - DeepSeek CLI rejects malformed and unrelated events before any summary or delivery
+ok 85 - DeepSeek CLI honors event duration threshold even when legacy force is passed
+ok 86 - DeepSeek CLI dedupes session-turn replays but sends identical replies in other turns and sessions
+ok 87 - concurrent DeepSeek hook processes send once and leave shared notifications and task timers intact
+ok 88 - DeepSeek failed delivery can retry without erasing a successful dedupe record
+ok 89 - DeepSeek defaults stay disabled and Watch mode leaves the native-only source available
+ok 90 - DeepSeek local bundle generation through CLI prints the required manual install command
+ok 91 - generated DeepSeek ESM plugin delivers completed native events through the real CLI and engine
+ok 92 - DeepSeek completion carries reply, user prompt and native turn duration into notifications
+ok 93 - DeepSeek completion identity follows session and turn rather than reply text or working directory
+ok 94 - DeepSeek ignores non-completions, missing identities and invalid native timing
+ok 95 - DeepSeek textless completions skip the AI summary without inventing a reply
+ok 96 - DeepSeek preview and status describe manual bundle installation without writing files
+ok 97 - DeepSeek preserves its local files while registered in the macOS Desktop profile # SKIP
+ok 98 - DeepSeek preserves local files when macOS Desktop registration is unknown # SKIP
+ok 99 - DeepSeek does not delete its bundle when a Desktop package operation temporarily hides the manifest # SKIP
+ok 100 - DeepSeek installation produces an owned official bundle with absolute Node and script paths
+ok 101 - DeepSeek packaged executables are invoked directly rather than through Node
+ok 102 - DeepSeek reinstallation is idempotent and keeps unrelated files inside the bundle directory
+ok 103 - DeepSeek uninstall removes only owned bundle files and preserves unrelated files
+ok 104 - DeepSeek preserves foreign package.json while removing owned bundle files
+ok 105 - DeepSeek preserves foreign index.js while removing owned bundle files
+ok 106 - DeepSeek preserves foreign cordis.patch.yml while removing owned bundle files
+ok 107 - DeepSeek preserves a malformed or incompatible manifest: { invalid json
+ok 108 - DeepSeek preserves a malformed or incompatible manifest: []
+ok 109 - DeepSeek preserves a malformed or incompatible manifest: null
+ok 110 - DeepSeek refuses a symlinked package.json even when the linked file has our marker
+ok 111 - DeepSeek refuses a symlinked index.js even when the linked file has our marker
+ok 112 - DeepSeek refuses a symlinked cordis.patch.yml even when the linked file has our marker
+ok 113 - DeepSeek refuses a symlinked plugin directory without changing the linked bundle
+ok 114 - DeepSeek runtime sends the last visible reply after a committed interactive turn
+ok 115 - DeepSeek runtime assigns user messages before and after turn/start without carrying prior text
+ok 116 - DeepSeek runtime isolates parallel sessions and subsequent turns at the same cwd
+ok 117 - DeepSeek runtime excludes subagents, automatic rounds, and unsuccessful outcomes
+ok 118 - DeepSeek runtime keeps an active or paused goal from becoming a completion alert
+ok 119 - DeepSeek runtime contains transport errors and ignores disposed or incomplete turns
+ok 120 - DeepSeek transport uses argv and stdin JSON while ignoring both output streams
+ok 121 - DeepSeek transport contains spawn, process, and stdin failures
+ok 122 - DeepSeek transport bounds hangs and cancels children when the plugin unloads
+ok 123 - generated DeepSeek native module loads as ESM and registers the official event observer
+ok 124 - integration details are collapsed and a saved Watch mode is visible above them
+ok 125 - Grok CLI and Antigravity default to on and preserve independently saved off settings
+ok 126 - the mode picker allows switching back to hybrid without changing other settings
+not ok 127 - DeepSeek has its own disabled source, channels, label and official logo
+ok 128 - DeepSeek plugin UI distinguishes generated files and keeps manual setup available
+ok 129 - Desktop mount is available only when detected and registered files cannot be removed
+ok 130 - DeepSeek cards use green registered, amber generated and gray missing badges with one replaceable hint
+ok 131 - DeepSeek command preview uses the display language and disables file opening until generated
+ok 132 - opening a generated DeepSeek file surfaces a sidecar error and refreshes bundle status
+ok 133 - opening integration refreshes status so newly initialized Desktop is detected
+ok 134 - mount uses the sidecar JSON result and refreshes status without running real Harness
+ok 135 - DeepSeek removal preserves backend protection codes and other hook calls keep their arguments
+ok 136 - Desktop mount errors use actionable bilingual messages with a backend fallback
+ok 137 - DeepSeek webhook overrides remain source-scoped and fall back to global URLs
+ok 138 - hybrid mode keeps Codex watch fallback, Codex hooks and OpenCode plugin notifications
+ok 139 - watch-only mode suppresses Claude/Gemini hooks but keeps watch and OpenCode
+ok 140 - hooks mode keeps Claude/Gemini watch as a real fallback and allows CLI paths
+ok 141 - Gemini AfterAgent hook context extracts final prompt_response for dedupe
+ok 142 - Gemini hook context accepts prompt_response without event name and ignores other events
+ok 143 - Gemini dedupe key scopes identical outputs by session/transcript
+ok 144 - sendNotifications allows Claude hooks only outside watch-only mode
+ok 145 - sendNotifications allows Claude watch fallback when hooks are installed
+ok 146 - Gemini hook and watch share content-based dedupe key across cwd mismatch
+ok 147 - sendNotifications reports summary failure diagnostics
+ok 148 - watch result summary includes summary diagnostics
+ok 149 - env setup creates .env.example in the data dir when packaged macOS env is missing
+not ok 150 - env setup reports loaded when packaged macOS env exists
+ok 151 - env setup creates .env.example next to the source cwd in dev mode
+not ok 152 - Gemini hook install migrates legacy entries and preserves unrelated hooks
+not ok 153 - Gemini hook status rejects legacy flat config and accepts nested config
+not ok 154 - Gemini hook uninstall removes project hooks in both schemas only
+ok 155 - Gemini Hook stdout contains only valid JSON
+ok 156 - Gemini Hook keeps notifier logs out of stdout # SKIP
+ok 157 - direct Gemini notifications keep their existing text output
+ok 158 - other Hook sources keep their existing text output
+ok 159 - notifyGotify returns error when url not configured
+ok 160 - notifyGotify returns error when appToken not configured
+ok 161 - notifyGotify sends correct payload on success
+ok 162 - notifyGotify builds short title from projectName/sourceLabel and puts taskInfo into body
+ok 163 - notifyGotify appends localized status suffix for non-complete kinds
+ok 164 - notifyGotify falls back to provided title when projectName/sourceLabel missing
+ok 165 - notifyGotify uses priority 10 for error kind
+ok 166 - notifyGotify uses priority 8 for confirm kind
+ok 167 - notifyGotify returns error on non-2xx response
+ok 168 - notifyGotify returns error on malformed url
+ok 169 - notifyGotify prefers env vars over config values
+ok 170 - Grok routes normal main turns through its own channels with duration, reply text, and summary in Watch mode
+ok 171 - Grok is enabled by default, honors an explicit disable, and ignores ineligible events
+ok 172 - concurrent Grok hooks dedupe by session and prompt while preserving shared state and allowing failed delivery retry
+ok 173 - Grok-installed compatibility hooks do not send a second Claude notification or suppress a real Claude stop
+ok 174 - Grok registers shell-free prompt and Stop hooks in a standalone GROK_HOME file
+ok 175 - Grok install and uninstall are repeatable and preserve other hooks
+ok 176 - Grok does not overwrite or remove malformed, foreign or user-edited hook files
+ok 177 - Grok updates an owned installation path and supports packaged executables
+ok 178 - Grok does not follow a symlink at the dedicated hook path # SKIP
+ok 179 - engine sends herdr notification to Gotify with [Herdr] title prefix
+ok 180 - engine still labels opencode notifications [OpenCode] (no regression)
+ok 181 - herdr hook context maps done (session.idle) to a completion notification
+ok 182 - herdr hook context maps blocked (session.error) to an error notification
+ok 183 - herdr context is rejected when hook_source is not herdr-plugin
+ok 184 - opencode context is rejected when hook_source is herdr-plugin
+ok 185 - herdr source label renders as [Herdr] in notification titles
+ok 186 - CLI notify --source herdr accepts herdr payload and sends a desktop alert # SKIP
+ok 187 - CLI notify --source herdr blocked payload maps to error notification # SKIP
+not ok 188 - herdr hooks install installs the plugin and writes config.env
+not ok 189 - herdr hooks status reports installed + enabled after install
+not ok 190 - herdr hooks uninstall unregisters the plugin
+ok 191 - herdr hooks preview prints commands and config.env without side effects
+ok 192 - herdr hooks install fails gracefully when herdr is unavailable
+ok 193 - herdr hooks status reports unavailable when herdr cannot run
+ok 194 - ordinary hooks status never executes Herdr and retains a capability marker
+not ok 195 - configuration preserves custom values, quotes paths, and uses bundled runtime without PATH node
+ok 196 - invalid Herdr status is not reported as available
+ok 197 - explicit Herdr status times out while ordinary status stays independent
+not ok 198 - Herdr bridge dispatches desktop notifications outside Tauri stdout without changing native sources
+not ok 199 - an installed plugin with a stale bridge needs configuration before enabling in the UI
+ok 200 - watch hook reminders ignore optional Herdr without external discovery
+ok 201 - macOS GUI PATH discovers ~/.local/bin/herdr for status and installation # SKIP
+not ok 202 - an already enabled plugin configures successfully without a running server
+not ok 203 - a disabled plugin without a server reports an actionable structured error
+ok 204 - Herdr UI keeps messages as translation keys and includes localized stage errors
+not ok 205 - reconnecting an installed plugin needs no GitHub download
+ok 206 - set_dock_hidden command is registered in invoke_handler
+ok 207 - apply_dock_policy is cfg-gated to macOS only
+ok 208 - startup applies initial dock policy from settings
+ok 209 - setDockHidden is exported from window.ts and invokes set_dock_hidden
+ok 210 - AppConfig.ui includes hideDockIcon boolean field
+ok 211 - default config sets hideDockIcon to false
+ok 212 - AdvancedPanel imports setDockHidden and uses hideDockIcon config
+ok 213 - i18n keys exist in zh-CN and en
+ok 214 - macOS sidecar rejects mismatched runtimes before writing build output
+ok 215 - macOS sidecar can emit desktop notifications as Tauri stdout events
+ok 216 - packaged macOS sidecar enables Tauri stdout notification mode
+ok 217 - Tauri UI dispatches native notifications and filters marker lines from logs
+ok 218 - test notifications use direct notify, bypass dedupe, and show channel diagnostics
+ok 219 - webhook recovers when server temporarily returns HTTP 503
+ok 220 - failed completion can be sent when explicit task_complete follows fallback
+ok 221 - watch diagnostics preserve failure reason without leaking webhook URL
+ok 222 - failed Codex confirmation releases its dedupe record for a later attempt
+ok 223 - late failed Codex attempt preserves a newer successful dedupe record
+ok 224 - opencode plugin notifies when session.status becomes idle
+ok 225 - opencode hook context accepts idle session.status payloads
+ok 226 - macOS TTS uses the say binary instead of invalid inline AppleScript
+ok 227 - summary-test prints the returned AI summary as JSON
+ok 228 - summary-test prints explicit failure details as JSON
+ok 229 - summary-test can send a real notification with the returned summary
+ok 230 - summary-test notification logs do not pollute JSON stdout
+ok 231 - summary panel renders API URL rule hint below the input
+ok 232 - summary panel test action asks the sidecar to send a notification
+ok 233 - summary panel renders original output toggle below summary test
+ok 234 - summary panel colors summary test output by result
+ok 235 - summary URL hint explains trailing slash and hash behavior
+ok 236 - summary original output toggle copy explains webhook behavior
+ok 237 - macOS Tauri builds receive a supported locale without changing the parent environment
+ok 238 - Linux Tauri builds preserve the caller environment
+ok 239 - Windows Tauri builds retain Rust, temporary directory and cache configuration
+ok 240 - macOS system Perl starts with the environment forwarded to Tauri # SKIP
+not ok 241 - explicit env credentials reach Telegram unchanged despite stale inherited values
+ok 242 - notifyTelegram sends the configured token and chat id
+ok 243 - notifyTelegram explains a non-JSON HTTP 401 response without exposing the token
+ok 244 - notifyTelegram recognizes Telegram error_code 401
+ok 245 - notifyTelegram keeps non-authentication Telegram errors
+ok 246 - Telegram credential checks are read-only and redact private response fields
+ok 247 - Telegram credential checks stop on failed authentication without attempting chat access
+ok 248 - Telegram rejects copied API URLs, bot prefixes and invisible characters before making a request
+ok 249 - Telegram shows summary or original output, escapes HTML and bounds long messages
+ok 250 - engine passes Telegram output and summary without changing other channel content
+ok 251 - Telegram renders Markdown without interpreting code or raw HTML as formatting
+ok 252 - Telegram retries as plain text only after a formatting rejection
+ok 253 - theme modes resolve, persist and tolerate unavailable storage
+ok 254 - close dialog hide action delegates to the native hide_to_tray command
+ok 255 - macOS tray hide keeps the app reopenable from dock and menu bar
+ok 256 - stable version comparison supports leading v and rejects malformed versions
+ok 257 - release check returns update, current, and ahead states
+ok 258 - release check rejects network, HTTP, and invalid payload failures
+ok 259 - release check aborts a stalled request so later checks can retry
+ok 260 - codex async ACK keeps the question pending until user response item
+ok 261 - codex async ACK keeps the question pending until user event
+ok 262 - codex async ACK keeps the question pending until new turn context
+ok 263 - codex async ACK keeps the question pending until new task started
+ok 264 - codex synchronous answers do not resolve another pending asynchronous question
+ok 265 - growing old session still delivers completion when Windows mtime is unchanged
+ok 266 - codex watch treats sessions without subagent metadata independently
+ok 267 - codex watch reads task_complete content when last_agent_message is missing
+ok 268 - codex watch only notifies after an active goal stops
+ok 269 - codex watch suppresses Codex Desktop subagent and guardian completions from session metadata
+ok 270 - codex watch loads subagent metadata from the file head when tail seed misses it
+ok 271 - codex watch does not block a same-cwd session completion when another session stays active
+ok 272 - codex watch notifies only the new fork turn added between attach and seed priming
+ok 273 - codex watch ignores fork history appended in batches after attach
+ok 274 - codex watch detects the first new fork turn when thread_settings_applied is missing
+ok 275 - codex watch uses explicit request_user_input for confirm alerts
+ok 276 - codex watch uses explicit request_user_input_async for confirm alerts
+ok 277 - codex tui failure watch ignores recoverable background WARN 403 lines
+ok 278 - gemini watch clears lastGeminiContent on new user turn
+ok 279 - gemini watch source clears lastGeminiContent on file switch and user turn
+ok 280 - Feishu interactive cards preserve output and use the source’s logo
+ok 281 - Feishu card hides original output by default when summary is present
+ok 282 - Feishu card can include original output when summary output is enabled
+ok 283 - Feishu card shows summary failure reason before fallback output
+ok 284 - Feishu card shows AI reminder original text when summary and output are absent
+ok 285 - Feishu card does not treat local screenshots as uploaded image keys
+ok 286 - non-card webhook keeps summary-first output by default
+ok 287 - non-card webhook can include summary output with truncation
+ok 288 - non-card webhook keeps original output when summary is not used
+ok 289 - non-card webhook shows summary failure reason before fallback output
+ok 290 - webhook adds the AI reminder marker exactly once for real notifications
+ok 291 - webhook does not duplicate an existing AI reminder marker
+ok 292 - webhook exposes provider errors without leaking the webhook URL
+ok 293 - Feishu post, WeCom, and generic webhooks include the AI reminder marker
+ok 294 - test panel defaults include the shared AI reminder marker
+ok 295 - source environment URLs override source config and global URLs without duplicate delivery
+ok 296 - Claude, Codex, Grok, and Antigravity route to different source environment URLs
+ok 297 - source settings URLs override the global environment URL
+ok 298 - missing source URLs fall back to the existing global environment URL
+ok 299 - legacy calls without a source keep using global config URLs
+ok 300 - config normalization preserves source URLs and fills defaults for older settings
+ok 301 - desktop notifications support WSL without enabling pure Linux
+not ok 302 - WSL desktop notifications invoke Windows PowerShell
+ok 303 - watch-only notification mode does not suppress zcode hook alerts
+ok 304 - default config ships zcode disabled and the engine sends nothing for it
+ok 305 - an enabled zcode source with a met threshold sends through its channels
+ok 306 - zcode duration threshold blocks quick turns unless forced
+ok 307 - two identical zcode completions inside the dedupe window collapse to one alert
+ok 308 - ZCODE_WEBHOOK_URLS routes zcode webhook delivery
+ok 309 - hook-invoked zcode notifications write nothing to stdout and dedupe across runs
+ok 310 - zcode is absent from the watch all-source set
+ok 311 - zcode CLI skips invalid and non-Stop hook payloads before notification delivery
+ok 312 - ZCode hooks time each session and ignore legacy force flags
+ok 313 - zcode Stop payload yields a completion context with content and a stable dedupe key
+ok 314 - zcode payload task_info overrides the default task label
+ok 315 - non-Stop events and non-object payloads are rejected
+ok 316 - absent optional fields fall back to the project directory name without erroring
+ok 317 - zcode context is isolated from the herdr plugin context builder
+ok 318 - Claude-compatible environment variables backfill a sparse payload
+ok 319 - identical completions share a dedupe key; different sessions or projects do not
+ok 320 - zcode source label renders as [ZCode] in notification titles
+ok 321 - zcode hooks install writes a fresh user-level config with an enabled process Stop hook
+ok 322 - zcode hooks install merges into an existing config and preserves unrelated values
+ok 323 - zcode hooks install is idempotent
+ok 324 - zcode hooks install enables a hooks runner the user had disabled
+ok 325 - zcode hooks status reports installation state and runner flag
+ok 326 - zcode hooks uninstall removes only this tool's Stop handler
+ok 327 - zcode hooks uninstall on a plain install leaves no Stop entry behind
+ok 328 - zcode hooks preview prints the config that would be written without side effects
+ok 329 - zcode installation never touches the default config location under HOME
+ok 330 - zcode hooks install refuses to clobber a corrupt config file
+ok 331 - zcode hook detection never claims another source's command hook
+ok 332 - zcode appears in CLI help and in the valid hook targets
+# tests 333
+# suites 0
+# pass 301
+# fail 21
+# cancelled 0
+# skipped 11
+# todo 0
+# duration_ms 175897.3088

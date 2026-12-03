@@ -1,0 +1,61 @@
+{
+  "sharedCwd": "<scratch-project>",
+  "cases": [
+    {
+      "id": "W-CODEX-FORK",
+      "parent": {
+        "id": "parent",
+        "turns": [
+          "inherited-turn"
+        ]
+      },
+      "child": {
+        "id": "fork",
+        "forked_from_id": "parent",
+        "appendBatches": [
+          [
+            "inherited-turn"
+          ],
+          [
+            "new-turn"
+          ]
+        ]
+      },
+      "expectedCompletions": [
+        "fork:new-turn"
+      ]
+    },
+    {
+      "id": "W-CODEX-SUBAGENT",
+      "metadata": {
+        "id": "child",
+        "source": {
+          "subagent": {
+            "thread_spawn": {
+              "parent_thread_id": "parent"
+            }
+          }
+        }
+      },
+      "expectedCompletions": []
+    },
+    {
+      "id": "W-CODEX-MULTI",
+      "sessions": [
+        {
+          "id": "first",
+          "turnId": "turn-a",
+          "state": "active"
+        },
+        {
+          "id": "second",
+          "turnId": "turn-b",
+          "state": "completed"
+        }
+      ],
+      "expectedCompletions": [
+        "second:turn-b"
+      ]
+    }
+  ]
+}

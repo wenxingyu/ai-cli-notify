@@ -1,0 +1,46 @@
+{
+  "cases": [
+    {
+      "id": "W-JSONL",
+      "source": "codex",
+      "stimuli": [
+        "attach empty file",
+        "append all except complete",
+        "append half of a completion line",
+        "wait across polls",
+        "append rest and newline",
+        "truncate to empty",
+        "wait across polls",
+        "append new session and turn"
+      ],
+      "expectedDeliveries": [
+        1,
+        1
+      ]
+    },
+    {
+      "id": "V07",
+      "source": "codex",
+      "stimuli": [
+        "follow active file",
+        "miss event",
+        "rotate with same path and same size",
+        "reconcile"
+      ],
+      "expected": "detect changed identity and replay only new records",
+      "legacyStatus": "unverified"
+    },
+    {
+      "id": "V08",
+      "source": "codex",
+      "stimuli": [
+        "attach A",
+        "introduce newer B with Top-N=1",
+        "append completion to A with stale mtime",
+        "reattach A"
+      ],
+      "expected": "accept recent A completion once",
+      "legacyStatus": "verified by W-REATTACH; other reattachment and byte boundaries are pending"
+    }
+  ]
+}
