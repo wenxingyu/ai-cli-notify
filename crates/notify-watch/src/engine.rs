@@ -25,6 +25,7 @@ pub enum CodexBackend {
     Sqlite,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct Options {
     pub claude_root: Option<PathBuf>,
     pub codex_home: Option<PathBuf>,

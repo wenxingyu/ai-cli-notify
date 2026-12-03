@@ -34,9 +34,64 @@ fn run() -> Result<()> {
             Ok(())
         }
         Some("hooks") => hooks(&ctx, &args),
-        Some("notify") if args.enabled("from-hook") => notify(&ctx, &args),
+        Some("notify") if args.enabled("from-hook") => {
+            if let Some(status) = managed_hook(&ctx, &args)? {
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid("managed hook failed".into()))
+                };
+            }
+            notify(&ctx, &args)
+        }
         Some(other) => Err(Error::Invalid(format!("unknown P2 command: {other}"))),
     }
+}
+
+fn managed_hook(ctx: &InstallContext, args: &Args) -> Result<Option<std::process::ExitStatus>> {
+    let config = settings(ctx);
+    let mode = &config["daemon"]["mode"];
+    if mode == "standalone"
+        || !ctx.data_dir.join("daemon/instance.lock").is_file()
+            && mode != "auto"
+            && config["daemon"]["standaloneFallback"] != false
+    {
+        return Ok(None);
+    }
+    let binary = ctx.executable.with_file_name(if cfg!(windows) {
+        "ai-reminder.exe"
+    } else {
+        "ai-reminder"
+    });
+    if !binary.is_file() {
+        return Ok(None);
+    }
+    // Keep the original Hook streams. The workspace CLI owns the durable P5 protocol,
+    // shared Core delivery, and the legacy explicit-endpoint compatibility path.
+    let mut child = std::process::Command::new(binary);
+    child
+        .args(["notify", "--from-hook", "--data-dir"])
+        .arg(&ctx.data_dir);
+    if let Transport::Daemon(endpoint) = &ctx.transport {
+        child.arg("--daemon-endpoint").arg(endpoint);
+    }
+    for (name, aliases) in [
+        ("source", &["source", "s"][..]),
+        ("task", &["task", "message", "m"]),
+        ("duration-ms", &["duration-ms"]),
+        ("duration-minutes", &["duration-minutes"]),
+        ("antigravity-event", &["antigravity-event"]),
+    ] {
+        if let Some(value) = aliases.iter().find_map(|key| args.value(key)) {
+            child.arg(format!("--{name}={value}"));
+        }
+    }
+    for flag in ["force", "skip-dedupe", "json"] {
+        if args.enabled(flag) {
+            child.arg(format!("--{flag}"));
+        }
+    }
+    child.status().map(Some).map_err(Error::from)
 }
 
 fn emit_status(status: HookStatus) -> Result<Value> {

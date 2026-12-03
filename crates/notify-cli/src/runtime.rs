@@ -1,5 +1,8 @@
 use crate::{
-    args::{flag, Cli, Command, HookAction, HookArgs, NotifyArgs, OpenArgs, RunArgs},
+    args::{
+        flag, Autostart, Cli, Command, DaemonAction, HookAction, HookArgs, NotifyArgs, OpenArgs,
+        RunArgs,
+    },
     delivery::{self, Delivery},
 };
 use clap::{error::ErrorKind, Parser};
@@ -100,9 +103,20 @@ fn run(cli: Cli) -> Result<u8> {
         help()?;
         return Ok(0);
     }
-    let (mut paths, env) = Paths::bootstrap()?;
+    let (mut paths, mut env) = Paths::bootstrap()?;
     if let Some(path) = cli.data_dir {
-        paths.data_dir = std::path::absolute(path)?;
+        let path = std::path::absolute(path)?;
+        let old_env = paths.data_dir.join(".env");
+        for candidate in &mut paths.candidates {
+            if *candidate == old_env && paths.explicit_env.as_ref() != Some(candidate) {
+                *candidate = path.join(".env");
+            }
+        }
+        if paths.recommended_env == old_env && paths.explicit_env.as_ref() != Some(&old_env) {
+            paths.recommended_env = path.join(".env");
+        }
+        paths.data_dir = path;
+        env = Environment::from_process().load(&paths.candidates, paths.explicit_env.as_deref());
     }
     let machine = flag(&cli.json);
     match command {
@@ -117,6 +131,9 @@ fn run(cli: Cli) -> Result<u8> {
         }
         Command::OpenFile(args) => return open(&paths, args, false),
         Command::OpenWatchLog(args) => return open(&paths, args, true),
+        Command::Daemon { action } => {
+            return daemon(notify_daemon::Profile::new(paths, env), action)
+        }
         Command::Config { set, migrate } => {
             let settings = if set.is_some() || migrate {
                 Settings::save_patch(
@@ -256,6 +273,13 @@ fn run(cli: Cli) -> Result<u8> {
 }
 
 impl Runtime {
+    pub fn profile(&self) -> notify_daemon::Profile {
+        notify_daemon::Profile {
+            paths: self.paths.clone(),
+            env: self.env.clone(),
+            settings: self.settings.clone(),
+        }
+    }
     pub fn deliver(
         &self,
         note: &Notification,
@@ -420,13 +444,22 @@ impl Runtime {
         }
         let force = accepts_flags && flag(&args.force);
         let skip = flag(&args.skip_dedupe);
-        if normalized.delay_ms > 0
-            && self.settings.source_enabled(&source.to_string())
-            && !self.settings.watch_only()
+        let delay =
+            if self.settings.source_enabled(&source.to_string()) && !self.settings.watch_only() {
+                normalized.delay_ms
+            } else {
+                0
+            };
+        let managed = self.profile();
+        let managed_endpoint = managed.endpoint()?;
+        if self
+            .daemon
+            .as_ref()
+            .is_some_and(|endpoint| endpoint != &managed_endpoint)
         {
-            std::thread::sleep(Duration::from_millis(normalized.delay_ms));
-        }
-        if self.daemon.is_some() {
+            if delay > 0 {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
             notify_sources::accept(
                 &context,
                 &normalized,
@@ -441,7 +474,45 @@ impl Runtime {
             )?;
             return Ok(());
         }
-        if let Some(note) = notification_from_source(normalized) {
+        let event = notify_watch::core_event(normalized);
+        if self.settings.value()["daemon"]["mode"] != "standalone"
+            && matches!(
+                event.kind,
+                EventKind::TaskCompleted(_)
+                    | EventKind::TaskFailed(_)
+                    | EventKind::UserInputRequired(_)
+            )
+        {
+            let job = notify_daemon::Job::new(event, force, skip, delay);
+            match notify_daemon::send_hook(&managed, &managed_endpoint, &job)? {
+                notify_daemon::HookDispatch::Receipt(receipt) => {
+                    if !quiet && self.json {
+                        emit_json(&receipt, false)?;
+                    } else if !quiet {
+                        write_stdout("Daemon 已持久化事件")?;
+                    }
+                    return Ok(());
+                }
+                notify_daemon::HookDispatch::Standalone => {
+                    return self.finish_hook(&job.event, force, skip, quiet, delay)
+                }
+            }
+        }
+        self.finish_hook(&event, force, skip, quiet, delay)
+    }
+
+    fn finish_hook(
+        &self,
+        event: &Event,
+        force: bool,
+        skip: bool,
+        quiet: bool,
+        delay: u64,
+    ) -> Result<()> {
+        if delay > 0 {
+            std::thread::sleep(Duration::from_millis(delay));
+        }
+        if let Some(note) = Session::default().apply(event) {
             let report = self.deliver(&note, force, skip, !quiet)?;
             if quiet {
                 for line in report.lines() {
@@ -657,8 +728,76 @@ fn hook_status(status: HookStatus) -> Value {
     value
 }
 
-pub fn notification_from_source(source: notify_sources::Event) -> Option<Notification> {
-    Session::default().apply(&notify_watch::core_event(source))
+fn daemon(profile: notify_daemon::Profile, action: DaemonAction) -> Result<u8> {
+    use notify_daemon::{service, successful, unavailable};
+    use service::Action;
+    let (result, exit) = match action {
+        DaemonAction::Serve => {
+            notify_daemon::run_server(profile)?;
+            return Ok(0);
+        }
+        DaemonAction::Start => (profile.start()?, 0),
+        DaemonAction::Stop => {
+            let value = profile.stop()?;
+            let exit = u8::from(value["running"] == true);
+            (value, exit)
+        }
+        DaemonAction::Restart => {
+            if profile.stop()?["running"] == true {
+                return Err(io::Error::other("daemon shutdown still in progress").into());
+            }
+            (profile.start()?, 0)
+        }
+        DaemonAction::Status { ref event_id } => match profile.request(
+            "GetStatus",
+            event_id
+                .as_ref()
+                .map_or(Value::Null, |id| json!({"event_id":id})),
+        ) {
+            Ok(reply) => (successful(reply)?, 0),
+            Err(error) if unavailable(&error) => {
+                let live = profile.locked()?;
+                (json!({"running":live,"reachable":false}), 0)
+            }
+            Err(error) => return Err(error.into()),
+        },
+        DaemonAction::Health => match profile.request("GetStatus", Value::Null) {
+            Ok(reply) => {
+                let status = successful(reply)?;
+                (json!({"healthy":true,"status":status}), 0)
+            }
+            Err(error) if unavailable(&error) => {
+                (json!({"healthy":false,"running":profile.locked()?}), 1)
+            }
+            Err(error) => return Err(error.into()),
+        },
+        DaemonAction::Install => (service::control(&profile, Action::Install)?, 0),
+        DaemonAction::Uninstall => (service::control(&profile, Action::Uninstall)?, 0),
+        DaemonAction::Autostart { mode } => (
+            service::control(
+                &profile,
+                match mode {
+                    Autostart::Status => Action::Status,
+                    Autostart::On => Action::Enable,
+                    Autostart::Off => Action::Disable,
+                },
+            )?,
+            0,
+        ),
+        DaemonAction::ReloadConfig => (
+            successful(profile.request("ReloadConfig", Value::Null)?)?,
+            0,
+        ),
+        DaemonAction::WatchStatus => (successful(profile.request("WatchStatus", Value::Null)?)?, 0),
+        DaemonAction::TestNotification { source, title } => (
+            successful(
+                profile.request("TestNotification", json!({"source":source,"title":title}))?,
+            )?,
+            0,
+        ),
+    };
+    emit_json(&result, false)?;
+    Ok(exit)
 }
 
 fn read_hook(timeout: u64) -> io::Result<Option<Value>> {

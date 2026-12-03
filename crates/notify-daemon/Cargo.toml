@@ -1,0 +1,33 @@
+[package]
+name = "notify-daemon"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+notify-ipc = { path = "../notify-ipc" }
+notify-types = { path = "../notify-types" }
+notify-state = { path = "../notify-state" }
+notify-core = { path = "../notify-core" }
+notify-config = { path = "../notify-config" }
+notify-channels = { path = "../notify-channels" }
+notify-storage = { path = "../notify-storage" }
+notify-watch = { path = "../notify-watch" }
+notify-sources = { path = "../notify-sources" }
+chrono.workspace = true
+ctrlc = { version = "3", features = ["termination"] }
+fs2.workspace = true
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }

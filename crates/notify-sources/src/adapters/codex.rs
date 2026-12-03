@@ -244,7 +244,7 @@ enum Fork {
     Live,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WatchOptions {
     pub token_grace_ms: u64,
     pub final_answer_quiet_ms: u64,

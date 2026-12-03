@@ -11,6 +11,8 @@ members = [
     "crates/notify-watch",
     "crates/notify-channels",
     "crates/notify-summary",
+    "crates/notify-ipc",
+    "crates/notify-daemon",
 ]
 default-members = ["crates/notify-cli"]
 resolver = "2"

@@ -27,6 +27,10 @@ pub enum Command {
     Notify(NotifyArgs),
     Run(RunArgs),
     Watch(WatchArgs),
+    Daemon {
+        #[command(subcommand)]
+        action: DaemonAction,
+    },
     Paths,
     EnvStatus {
         #[arg(long, num_args=0..=1, default_missing_value="true")]
@@ -49,6 +53,41 @@ pub enum Command {
     OpenFile(OpenArgs),
     OpenWatchLog(OpenArgs),
     Help,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum DaemonAction {
+    Start,
+    Stop,
+    Restart,
+    Status {
+        #[arg(long)]
+        event_id: Option<String>,
+    },
+    Health,
+    Install,
+    Uninstall,
+    Autostart {
+        #[arg(value_enum, default_value_t = Autostart::Status)]
+        mode: Autostart,
+    },
+    ReloadConfig,
+    WatchStatus,
+    TestNotification {
+        #[arg(long, default_value = "claude")]
+        source: String,
+        #[arg(long, default_value = "AI CLI daemon test")]
+        title: String,
+    },
+    #[command(hide = true)]
+    Serve,
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Autostart {
+    Status,
+    On,
+    Off,
 }
 
 #[derive(Args, Debug)]

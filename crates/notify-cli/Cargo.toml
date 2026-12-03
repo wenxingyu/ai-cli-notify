@@ -13,6 +13,8 @@ notify-types = { path = "../notify-types" }
 notify-sources = { path = "../notify-sources" }
 notify-watch = { path = "../notify-watch" }
 notify-channels = { path = "../notify-channels" }
+notify-daemon = { path = "../notify-daemon" }
+notify-ipc = { path = "../notify-ipc" }
 clap = { version = "4.5", features = ["derive"] }
 chrono.workspace = true
 serde.workspace = true
