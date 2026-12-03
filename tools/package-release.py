@@ -282,8 +282,8 @@ def main():
     names = [p.name for p in [*archive_paths, *installers, notice_path]]
     names.extend(["cli.cdx.json", "desktop.cdx.json", "license-inventory.json"])
     names.sort()
-    (output / "SHA256SUMS").write_text("".join(f"{sha256(output / name)}  {name}\n" for name in names),
-                                    encoding="ascii")
+    sums = "".join(f"{sha256(output / name)}  {name}\n" for name in names)
+    (output / "SHA256SUMS").write_text(sums, encoding="ascii", newline="\n")
     print(output)
 
 

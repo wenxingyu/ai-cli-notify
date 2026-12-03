@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_PROFILE_DEV_DEBUG: '0'
@@ -99,6 +99,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+          overwrite: true
 
   release:
     name: Stage GitHub Release draft
@@ -122,7 +123,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          version="$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8"))["version"])')"
           if [[ "$RELEASE_TAG" != "v$version" ]]; then
             echo "::error::Release tag must match package.json (v$version)"
             exit 1
