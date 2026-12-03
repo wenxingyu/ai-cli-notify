@@ -32,7 +32,19 @@ impl SourceAdapter for Gemini {
     fn hook_status(&self, ctx: &InstallContext) -> Result<HookStatus> {
         let path = self.settings_path(ctx);
         let installed = config::read_json(&path)?.is_some_and(|root| {
-            find_in_blocks(&root["hooks"]["AfterAgent"], |v| owned_command(v, ID, ctx))
+            let hooks = &root["hooks"];
+            if let Some(legacy) = hooks.as_array() {
+                return legacy.iter().any(|handler| {
+                    handler["event"] == "AfterAgent" && owned_command(handler, ID, ctx)
+                });
+            }
+            let after_agent = &hooks["AfterAgent"];
+            find_in_blocks(after_agent, |handler| owned_command(handler, ID, ctx))
+                || after_agent.as_array().is_some_and(|entries| {
+                    entries.iter().any(|handler| {
+                        handler.get("hooks").is_none() && owned_command(handler, ID, ctx)
+                    })
+                })
         });
         Ok(HookStatus::new(path, installed))
     }
@@ -118,10 +130,9 @@ fn edit(adapter: &Gemini, ctx: &InstallContext, install: bool) -> Result<HookSta
             .filter(|_| install)
         {
             // Convert legacy flat third-party handlers without changing matcher or options.
-            for block in blocks
-                .iter_mut()
-                .filter(|v| v["command"].is_string() && v.get("hooks").is_none())
-            {
+            for block in blocks.iter_mut().filter(|v| {
+                v["command"].is_string() && v.get("hooks").is_none() && !owned_command(v, ID, ctx)
+            }) {
                 let mut handler = block.clone();
                 let matcher = handler.as_object_mut().and_then(|m| m.remove("matcher"));
                 *block = json!({"hooks":[handler]});
@@ -146,6 +157,10 @@ pub(crate) struct GeminiSnapshot {
 }
 
 impl GeminiSnapshot {
+    pub(crate) fn deadline(&self) -> Option<u64> {
+        self.due
+    }
+
     pub(crate) fn ingest(&mut self, snapshot: &Value, now: u64, quiet_ms: u64, seed: bool) {
         let Some(messages) = snapshot["messages"].as_array() else {
             return;

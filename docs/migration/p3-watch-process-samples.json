@@ -1,0 +1,93 @@
+{
+  "os": "Windows-11-10.0.26200-SP0",
+  "scenarios": {
+    "rust": [
+      {
+        "sessions": 1,
+        "idle_seconds": 10.004241000016918,
+        "idle_cpu_seconds": 0.0,
+        "idle_one_core_percent": 0.0,
+        "working_set_before_idle_bytes": 11776000,
+        "working_set_after_idle_bytes": 11776000,
+        "working_set_after_burst_bytes": 11915264,
+        "peak_working_set_bytes": 11915264,
+        "burst_expected_turns": 10,
+        "burst_turns": 10,
+        "burst_status": "complete",
+        "burst_seconds": 0.05390500000794418
+      },
+      {
+        "sessions": 10,
+        "idle_seconds": 10.001662900001975,
+        "idle_cpu_seconds": 0.015625,
+        "idle_one_core_percent": 0.15622402150743267,
+        "working_set_before_idle_bytes": 11837440,
+        "working_set_after_idle_bytes": 11837440,
+        "working_set_after_burst_bytes": 12050432,
+        "peak_working_set_bytes": 12152832,
+        "burst_expected_turns": 100,
+        "burst_turns": 100,
+        "burst_status": "complete",
+        "burst_seconds": 0.20962400001008064
+      },
+      {
+        "sessions": 100,
+        "idle_seconds": 10.001272800000152,
+        "idle_cpu_seconds": 0.0,
+        "idle_one_core_percent": 0.0,
+        "working_set_before_idle_bytes": 12095488,
+        "working_set_after_idle_bytes": 12095488,
+        "working_set_after_burst_bytes": 13000704,
+        "peak_working_set_bytes": 13885440,
+        "burst_expected_turns": 1000,
+        "burst_turns": 1000,
+        "burst_status": "complete",
+        "burst_seconds": 1.614375699980883
+      }
+    ],
+    "upstream": [
+      {
+        "sessions": 1,
+        "idle_seconds": 10.001046600023983,
+        "idle_cpu_seconds": 0.0,
+        "idle_one_core_percent": 0.0,
+        "working_set_before_idle_bytes": 67874816,
+        "working_set_after_idle_bytes": 66510848,
+        "working_set_after_burst_bytes": 70656000,
+        "peak_working_set_bytes": 70656000,
+        "burst_expected_turns": 10,
+        "burst_turns": 10,
+        "burst_status": "complete",
+        "burst_seconds": 1.960296000004746
+      },
+      {
+        "sessions": 10,
+        "idle_seconds": 10.001630200014915,
+        "idle_cpu_seconds": 0.03125,
+        "idle_one_core_percent": 0.31244906455303056,
+        "working_set_before_idle_bytes": 68595712,
+        "working_set_after_idle_bytes": 67174400,
+        "working_set_after_burst_bytes": 72773632,
+        "peak_working_set_bytes": 73465856,
+        "burst_expected_turns": 100,
+        "burst_turns": 100,
+        "burst_status": "complete",
+        "burst_seconds": 17.55026240000734
+      },
+      {
+        "sessions": 100,
+        "idle_seconds": 10.002959499979625,
+        "idle_cpu_seconds": 0.078125,
+        "idle_one_core_percent": 0.7810188574707229,
+        "working_set_before_idle_bytes": 70643712,
+        "working_set_after_idle_bytes": 70119424,
+        "working_set_after_burst_bytes": 73392128,
+        "peak_working_set_bytes": 73392128,
+        "burst_expected_turns": 1000,
+        "burst_turns": 1,
+        "burst_status": "timed_out",
+        "burst_seconds": 30.00098219999927
+      }
+    ]
+  }
+}

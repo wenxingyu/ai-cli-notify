@@ -1,0 +1,14 @@
+[package]
+name = "notify-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+notify-types = { path = "../notify-types" }
+serde.workspace = true
+
+[[bench]]
+name = "event_pipeline"
+harness = false

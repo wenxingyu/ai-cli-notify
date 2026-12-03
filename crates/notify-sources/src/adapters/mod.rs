@@ -138,15 +138,14 @@ pub(super) fn owned_process(value: &Value, source: SourceId, ctx: &InstallContex
 
 pub(super) fn clean_blocks(blocks: &mut Vec<Value>, own: impl Fn(&Value) -> bool) {
     blocks.retain_mut(|block| {
-        if own(block) {
-            return false;
-        }
         if let Some(handlers) = block.get_mut("hooks").and_then(Value::as_array_mut) {
             let count = handlers.len();
             handlers.retain(|handler| !own(handler));
-            return !handlers.is_empty() || count == 0;
+            let removed_last_handler = handlers.is_empty() && count != 0;
+            return !removed_last_handler
+                || block.as_object().is_some_and(|fields| fields.len() > 1);
         }
-        true
+        !own(block)
     });
 }
 

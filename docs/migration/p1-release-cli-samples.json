@@ -1,0 +1,801 @@
+{
+  "os": "Windows-11-10.0.26200-SP0",
+  "binary_size_bytes": 6745088,
+  "cold_definition": "new process and settings root, OS cache uncontrolled",
+  "warm_definition": "new process, reused settings root after warmup",
+  "warmup_per_case": 8,
+  "cases": {
+    "help": {
+      "new_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 59873900,
+          "p50": 67887000.0,
+          "p95": 74990200,
+          "max": 539593300
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12173312,
+          "p50": 12232704.0,
+          "p95": 12312576,
+          "max": 12726272
+        },
+        "samples": [
+          {
+            "elapsed_ns": 539593300,
+            "peak_working_set_bytes": 12726272
+          },
+          {
+            "elapsed_ns": 59873900,
+            "peak_working_set_bytes": 12193792
+          },
+          {
+            "elapsed_ns": 70569300,
+            "peak_working_set_bytes": 12251136
+          },
+          {
+            "elapsed_ns": 70366900,
+            "peak_working_set_bytes": 12173312
+          },
+          {
+            "elapsed_ns": 66280800,
+            "peak_working_set_bytes": 12177408
+          },
+          {
+            "elapsed_ns": 68799900,
+            "peak_working_set_bytes": 12185600
+          },
+          {
+            "elapsed_ns": 64507800,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 68956700,
+            "peak_working_set_bytes": 12181504
+          },
+          {
+            "elapsed_ns": 62299500,
+            "peak_working_set_bytes": 12210176
+          },
+          {
+            "elapsed_ns": 70932400,
+            "peak_working_set_bytes": 12206080
+          },
+          {
+            "elapsed_ns": 68329500,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 67030600,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 67341900,
+            "peak_working_set_bytes": 12312576
+          },
+          {
+            "elapsed_ns": 64159700,
+            "peak_working_set_bytes": 12181504
+          },
+          {
+            "elapsed_ns": 61298800,
+            "peak_working_set_bytes": 12242944
+          },
+          {
+            "elapsed_ns": 68205900,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 65731600,
+            "peak_working_set_bytes": 12189696
+          },
+          {
+            "elapsed_ns": 74990200,
+            "peak_working_set_bytes": 12251136
+          },
+          {
+            "elapsed_ns": 70518200,
+            "peak_working_set_bytes": 12222464
+          },
+          {
+            "elapsed_ns": 67568100,
+            "peak_working_set_bytes": 12251136
+          }
+        ]
+      },
+      "warm_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 63318100,
+          "p50": 67679950.0,
+          "p95": 74187300,
+          "max": 75121800
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12173312,
+          "p50": 12193792.0,
+          "p95": 12255232,
+          "max": 12255232
+        },
+        "samples": [
+          {
+            "elapsed_ns": 75121800,
+            "peak_working_set_bytes": 12193792
+          },
+          {
+            "elapsed_ns": 65915500,
+            "peak_working_set_bytes": 12242944
+          },
+          {
+            "elapsed_ns": 65522000,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 63318100,
+            "peak_working_set_bytes": 12181504
+          },
+          {
+            "elapsed_ns": 68939400,
+            "peak_working_set_bytes": 12189696
+          },
+          {
+            "elapsed_ns": 65679200,
+            "peak_working_set_bytes": 12185600
+          },
+          {
+            "elapsed_ns": 69553700,
+            "peak_working_set_bytes": 12218368
+          },
+          {
+            "elapsed_ns": 69928600,
+            "peak_working_set_bytes": 12242944
+          },
+          {
+            "elapsed_ns": 69447300,
+            "peak_working_set_bytes": 12185600
+          },
+          {
+            "elapsed_ns": 66405200,
+            "peak_working_set_bytes": 12173312
+          },
+          {
+            "elapsed_ns": 69587900,
+            "peak_working_set_bytes": 12193792
+          },
+          {
+            "elapsed_ns": 65620800,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 66996600,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 67987000,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 74187300,
+            "peak_working_set_bytes": 12189696
+          },
+          {
+            "elapsed_ns": 73126800,
+            "peak_working_set_bytes": 12181504
+          },
+          {
+            "elapsed_ns": 63811500,
+            "peak_working_set_bytes": 12185600
+          },
+          {
+            "elapsed_ns": 63475700,
+            "peak_working_set_bytes": 12189696
+          },
+          {
+            "elapsed_ns": 68049100,
+            "peak_working_set_bytes": 12247040
+          },
+          {
+            "elapsed_ns": 67372900,
+            "peak_working_set_bytes": 12247040
+          }
+        ]
+      }
+    },
+    "paths": {
+      "new_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 62891600,
+          "p50": 70526950.0,
+          "p95": 88229100,
+          "max": 89773600
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12255232,
+          "p50": 12271616.0,
+          "p95": 12353536,
+          "max": 12353536
+        },
+        "samples": [
+          {
+            "elapsed_ns": 88229100,
+            "peak_working_set_bytes": 12296192
+          },
+          {
+            "elapsed_ns": 69307500,
+            "peak_working_set_bytes": 12349440
+          },
+          {
+            "elapsed_ns": 70016700,
+            "peak_working_set_bytes": 12353536
+          },
+          {
+            "elapsed_ns": 89773600,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 74976600,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 67239400,
+            "peak_working_set_bytes": 12341248
+          },
+          {
+            "elapsed_ns": 67488500,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 70965800,
+            "peak_working_set_bytes": 12263424
+          },
+          {
+            "elapsed_ns": 74068200,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 68329300,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 73358100,
+            "peak_working_set_bytes": 12267520
+          },
+          {
+            "elapsed_ns": 68460000,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 72968800,
+            "peak_working_set_bytes": 12267520
+          },
+          {
+            "elapsed_ns": 70945400,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 66655400,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 70317600,
+            "peak_working_set_bytes": 12263424
+          },
+          {
+            "elapsed_ns": 70736300,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 72103000,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 62891600,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 67363000,
+            "peak_working_set_bytes": 12353536
+          }
+        ]
+      },
+      "warm_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 63145000,
+          "p50": 68990250.0,
+          "p95": 72202800,
+          "max": 72517100
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12251136,
+          "p50": 12269568.0,
+          "p95": 12341248,
+          "max": 12349440
+        },
+        "samples": [
+          {
+            "elapsed_ns": 66080000,
+            "peak_working_set_bytes": 12267520
+          },
+          {
+            "elapsed_ns": 65743500,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 69803500,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 65173300,
+            "peak_working_set_bytes": 12263424
+          },
+          {
+            "elapsed_ns": 69494600,
+            "peak_working_set_bytes": 12255232
+          },
+          {
+            "elapsed_ns": 72202800,
+            "peak_working_set_bytes": 12251136
+          },
+          {
+            "elapsed_ns": 68485900,
+            "peak_working_set_bytes": 12349440
+          },
+          {
+            "elapsed_ns": 67212200,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 70571500,
+            "peak_working_set_bytes": 12263424
+          },
+          {
+            "elapsed_ns": 70601300,
+            "peak_working_set_bytes": 12267520
+          },
+          {
+            "elapsed_ns": 64320800,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 69954200,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 70395400,
+            "peak_working_set_bytes": 12267520
+          },
+          {
+            "elapsed_ns": 67922000,
+            "peak_working_set_bytes": 12259328
+          },
+          {
+            "elapsed_ns": 72517100,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 64810700,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 63145000,
+            "peak_working_set_bytes": 12341248
+          },
+          {
+            "elapsed_ns": 64990900,
+            "peak_working_set_bytes": 12312576
+          },
+          {
+            "elapsed_ns": 69799800,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 70686000,
+            "peak_working_set_bytes": 12292096
+          }
+        ]
+      }
+    },
+    "config": {
+      "new_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 60725100,
+          "p50": 69325450.0,
+          "p95": 72560900,
+          "max": 76072000
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12263424,
+          "p50": 12288000.0,
+          "p95": 12300288,
+          "max": 12345344
+        },
+        "samples": [
+          {
+            "elapsed_ns": 69443400,
+            "peak_working_set_bytes": 12263424
+          },
+          {
+            "elapsed_ns": 63292600,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 70139600,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 65391600,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 69207500,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 69589000,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 70661700,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 63999600,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 63132200,
+            "peak_working_set_bytes": 12345344
+          },
+          {
+            "elapsed_ns": 67895000,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 60725100,
+            "peak_working_set_bytes": 12300288
+          },
+          {
+            "elapsed_ns": 76072000,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 69651600,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 71285300,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 64424300,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 64704500,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 69633400,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 72518200,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 67085500,
+            "peak_working_set_bytes": 12300288
+          },
+          {
+            "elapsed_ns": 72560900,
+            "peak_working_set_bytes": 12292096
+          }
+        ]
+      },
+      "warm_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 63294800,
+          "p50": 68132000.0,
+          "p95": 73376200,
+          "max": 79832800
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12271616,
+          "p50": 12290048.0,
+          "p95": 12333056,
+          "max": 12345344
+        },
+        "samples": [
+          {
+            "elapsed_ns": 66039500,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 68908800,
+            "peak_working_set_bytes": 12345344
+          },
+          {
+            "elapsed_ns": 70562800,
+            "peak_working_set_bytes": 12271616
+          },
+          {
+            "elapsed_ns": 69956400,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 73376200,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 63294800,
+            "peak_working_set_bytes": 12292096
+          },
+          {
+            "elapsed_ns": 69697900,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 66063600,
+            "peak_working_set_bytes": 12296192
+          },
+          {
+            "elapsed_ns": 63848100,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 66632700,
+            "peak_working_set_bytes": 12275712
+          },
+          {
+            "elapsed_ns": 66726700,
+            "peak_working_set_bytes": 12279808
+          },
+          {
+            "elapsed_ns": 68120200,
+            "peak_working_set_bytes": 12296192
+          },
+          {
+            "elapsed_ns": 68983100,
+            "peak_working_set_bytes": 12283904
+          },
+          {
+            "elapsed_ns": 66015300,
+            "peak_working_set_bytes": 12296192
+          },
+          {
+            "elapsed_ns": 79832800,
+            "peak_working_set_bytes": 12316672
+          },
+          {
+            "elapsed_ns": 66131400,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 68143800,
+            "peak_working_set_bytes": 12296192
+          },
+          {
+            "elapsed_ns": 72588300,
+            "peak_working_set_bytes": 12333056
+          },
+          {
+            "elapsed_ns": 67009400,
+            "peak_working_set_bytes": 12288000
+          },
+          {
+            "elapsed_ns": 68588400,
+            "peak_working_set_bytes": 12292096
+          }
+        ]
+      }
+    },
+    "notify_filtered": {
+      "new_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 65520000,
+          "p50": 70450650.0,
+          "p95": 79500300,
+          "max": 85391100
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12419072,
+          "p50": 12431360.0,
+          "p95": 12484608,
+          "max": 12496896
+        },
+        "samples": [
+          {
+            "elapsed_ns": 85391100,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 69942300,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 70959000,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 69560600,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 79500300,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 71163200,
+            "peak_working_set_bytes": 12431360
+          },
+          {
+            "elapsed_ns": 65520000,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 68906300,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 69144600,
+            "peak_working_set_bytes": 12431360
+          },
+          {
+            "elapsed_ns": 66908700,
+            "peak_working_set_bytes": 12484608
+          },
+          {
+            "elapsed_ns": 73116800,
+            "peak_working_set_bytes": 12431360
+          },
+          {
+            "elapsed_ns": 76585800,
+            "peak_working_set_bytes": 12451840
+          },
+          {
+            "elapsed_ns": 71584500,
+            "peak_working_set_bytes": 12431360
+          },
+          {
+            "elapsed_ns": 67014700,
+            "peak_working_set_bytes": 12419072
+          },
+          {
+            "elapsed_ns": 73902800,
+            "peak_working_set_bytes": 12496896
+          },
+          {
+            "elapsed_ns": 69608100,
+            "peak_working_set_bytes": 12431360
+          },
+          {
+            "elapsed_ns": 72985200,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 68128600,
+            "peak_working_set_bytes": 12480512
+          },
+          {
+            "elapsed_ns": 74043400,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 68191700,
+            "peak_working_set_bytes": 12419072
+          }
+        ]
+      },
+      "warm_profile": {
+        "elapsed_ns": {
+          "n": 20,
+          "min": 65111700,
+          "p50": 68713800.0,
+          "p95": 76105400,
+          "max": 78866900
+        },
+        "peak_working_set_bytes": {
+          "n": 20,
+          "min": 12410880,
+          "p50": 12431360.0,
+          "p95": 12480512,
+          "max": 12488704
+        },
+        "samples": [
+          {
+            "elapsed_ns": 70424200,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 68095500,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 65674100,
+            "peak_working_set_bytes": 12410880
+          },
+          {
+            "elapsed_ns": 67719600,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 73970000,
+            "peak_working_set_bytes": 12447744
+          },
+          {
+            "elapsed_ns": 70502900,
+            "peak_working_set_bytes": 12443648
+          },
+          {
+            "elapsed_ns": 69446900,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 68795500,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 68187500,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 68632100,
+            "peak_working_set_bytes": 12423168
+          },
+          {
+            "elapsed_ns": 72122800,
+            "peak_working_set_bytes": 12447744
+          },
+          {
+            "elapsed_ns": 70972400,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 70226600,
+            "peak_working_set_bytes": 12435456
+          },
+          {
+            "elapsed_ns": 65111700,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 68623700,
+            "peak_working_set_bytes": 12419072
+          },
+          {
+            "elapsed_ns": 65812400,
+            "peak_working_set_bytes": 12488704
+          },
+          {
+            "elapsed_ns": 66267900,
+            "peak_working_set_bytes": 12480512
+          },
+          {
+            "elapsed_ns": 78866900,
+            "peak_working_set_bytes": 12427264
+          },
+          {
+            "elapsed_ns": 65259400,
+            "peak_working_set_bytes": 12414976
+          },
+          {
+            "elapsed_ns": 76105400,
+            "peak_working_set_bytes": 12423168
+          }
+        ]
+      }
+    }
+  }
+}

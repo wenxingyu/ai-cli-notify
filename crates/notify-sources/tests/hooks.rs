@@ -166,6 +166,45 @@ fn malformed_and_foreign_configurations_are_preserved() {
 }
 
 #[test]
+fn customized_deepseek_bundle_is_preserved_as_a_unit() {
+    let root = tempfile::tempdir().unwrap();
+    let source = adapter(SourceId::Deepseek);
+    for (changed, appended) in [
+        ("index.js", b"export const userOption = true;\n".as_slice()),
+        ("cordis.patch.yml", b"# customized by the user\n"),
+        ("package.json", b""),
+    ] {
+        let ctx = context(&root.path().join(changed), Platform::current());
+        assert!(source.install_hooks(&ctx).unwrap().installed);
+        let script = source.settings_path(&ctx);
+        let path = script.with_file_name(changed);
+        if changed == "package.json" {
+            let mut value = installed_file(&path);
+            value["userOption"] = json!(true);
+            write(&path, value);
+        } else {
+            let mut raw = fs::read(&path).unwrap();
+            raw.extend_from_slice(appended);
+            fs::write(&path, raw).unwrap();
+        }
+        let files = [
+            script.clone(),
+            script.with_file_name("cordis.patch.yml"),
+            script.with_file_name("package.json"),
+        ];
+        let before = files.each_ref().map(|path| fs::read(path).unwrap());
+        assert!(!source.hook_status(&ctx).unwrap().installed);
+        assert!(source.install_hooks(&ctx).is_err());
+        assert!(source.uninstall_hooks(&ctx).is_err());
+        assert_eq!(
+            files.map(|path| fs::read(path).unwrap()),
+            before,
+            "{changed}"
+        );
+    }
+}
+
+#[test]
 fn legacy_gemini_and_claude_handlers_keep_matcher_and_options() {
     let root = tempfile::tempdir().unwrap();
     let ctx = context(root.path(), Platform::current());
@@ -196,6 +235,97 @@ fn legacy_gemini_and_claude_handlers_keep_matcher_and_options() {
                 .len(),
             1
         );
+    }
+}
+
+#[test]
+fn gemini_detects_and_migrates_legacy_after_agent_in_both_shapes() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let source = adapter(SourceId::Gemini);
+    let path = source.settings_path(&ctx);
+    let legacy_script = root.path().join("ai-reminder.js");
+    let command = format!(
+        "node \"{}\" notify --source gemini --from-hook --force",
+        legacy_script.display()
+    );
+    let mut foreign = json!({"type":"command","command":"other tool","timeout":7});
+    for flat_root in [false, true] {
+        foreign["matcher"] = json!("custom");
+        let mut own = json!({"type":"command","command":command});
+        if flat_root {
+            own["event"] = json!("AfterAgent");
+            foreign["event"] = json!("AfterAgent");
+        }
+        let items = json!([own, foreign]);
+        let hooks = if flat_root {
+            items
+        } else {
+            json!({"AfterAgent":items})
+        };
+        write(&path, json!({"hooks":hooks,"enabledByUser":true}));
+        let before = fs::read(&path).unwrap();
+        assert!(source.hook_status(&ctx).unwrap().installed);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(source.install_hooks(&ctx).unwrap().installed);
+        let blocks = &installed_file(&path)["hooks"]["AfterAgent"];
+        assert_eq!(blocks.as_array().unwrap().len(), 2);
+        assert_eq!(blocks[0]["matcher"], "custom");
+        assert_eq!(blocks[0]["hooks"][0]["timeout"], 7);
+        assert!(!blocks[1]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains(".js"));
+        assert!(!source.uninstall_hooks(&ctx).unwrap().installed);
+        let remaining = installed_file(&path);
+        assert_eq!(
+            remaining["hooks"]["AfterAgent"].as_array().unwrap().len(),
+            1
+        );
+        assert_eq!(remaining["enabledByUser"], true);
+    }
+}
+
+#[test]
+fn removing_last_owned_handler_preserves_user_hook_block_metadata() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    for (id, event) in [
+        (SourceId::Claude, "Stop"),
+        (SourceId::Codex, "Stop"),
+        (SourceId::Gemini, "AfterAgent"),
+        (SourceId::Zcode, "Stop"),
+    ] {
+        let source = adapter(id);
+        let path = source.settings_path(&ctx);
+        source.install_hooks(&ctx).unwrap();
+        let mut installed = installed_file(&path);
+        let blocks = if id == SourceId::Zcode {
+            &mut installed["hooks"]["events"][event]
+        } else {
+            &mut installed["hooks"][event]
+        };
+        blocks[0]["matcher"] = json!("custom");
+        blocks[0]["extension"] = json!({"enabled":true});
+        write(&path, installed.clone());
+        let before = fs::read(&path).unwrap();
+        assert!(!source.uninstall_hooks(&ctx).unwrap().installed, "{id}");
+        let remaining = installed_file(&path);
+        let blocks = if id == SourceId::Zcode {
+            &remaining["hooks"]["events"][event]
+        } else {
+            &remaining["hooks"][event]
+        };
+        assert_eq!(
+            blocks,
+            &json!([{"matcher":"custom","extension":{"enabled":true},"hooks":[]}]),
+            "{id}"
+        );
+        let backup = path.with_file_name(format!(
+            "{}.notify.bak",
+            path.file_name().unwrap().to_str().unwrap()
+        ));
+        assert_eq!(fs::read(backup).unwrap(), before);
     }
 }
 
@@ -366,6 +496,33 @@ fn lifecycle_filters_sdk_child_background_and_unfinished_events() {
     assert!(norm(&ctx, SourceId::Opencode, busy, 2000, None).is_none());
     let herdr = fixture(SourceId::Herdr).remove(0);
     assert!(norm(&ctx, SourceId::Opencode, herdr, 2000, None).is_none());
+}
+
+#[test]
+fn captured_claude_stop_uses_transcript_to_filter_sdk_sessions() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let directory = Path::new(FIXTURES).join("p2");
+    let mut payload = installed_file(&directory.join("claude-client-stop.json"));
+    let transcript = directory.join(payload["transcript_path"].as_str().unwrap());
+    assert!(transcript.is_file());
+    payload["transcript_path"] = json!(transcript);
+    payload["cwd"] = json!(root.path());
+    let source = adapter(SourceId::Claude);
+    for interactive_only in [true, false] {
+        let mut call = HookCall::new(payload.clone(), Clock(2000));
+        call.claude_only_interactive = interactive_only;
+        let raw = source.parse_hook_event(call).unwrap().unwrap();
+        let event = source.normalize_event(raw, &ctx).unwrap();
+        if interactive_only {
+            assert!(event.is_none());
+        } else {
+            let event = event.unwrap();
+            assert_eq!(event.session_id.as_deref(), Some("claude-client-sdk"));
+            assert_eq!(event.user_text, "Review the sample.");
+            assert_eq!(event.output, "Reviewed the sample.");
+        }
+    }
 }
 
 #[test]
@@ -601,6 +758,47 @@ fn codex_legacy_final_answer_can_be_followed_by_authoritative_completion() {
     assert!(watch
         .codex_record(session, &explicit, 1831, false)
         .is_empty());
+}
+
+#[test]
+fn captured_codex_task_complete_uses_its_turn_and_suppresses_replays() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let mut watch = WatchSessions::default();
+    let rows = include_str!("../../../tests/fixtures/p2/codex-client-task-complete.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let session = "codex-client-session";
+    let mut completion = None;
+    for (index, record) in rows.enumerate() {
+        let now = 2000 + index as u64;
+        let events = watch.codex_record(session, &record, now, false);
+        if record["payload"]["type"] == "task_complete" {
+            assert_eq!(events.len(), 1);
+            completion = events.into_iter().next();
+            assert!(watch
+                .codex_record(session, &record, now + 1, false)
+                .is_empty());
+        } else {
+            assert!(events
+                .iter()
+                .all(|event| event.kind != EventKind::Completed));
+        }
+    }
+    let event = completion.unwrap();
+    assert_eq!(event.kind, EventKind::Completed);
+    assert_eq!(event.session_id.as_deref(), Some(session));
+    assert_eq!(event.turn_id.as_deref(), Some("codex-client-turn"));
+    assert_eq!(event.output, "Reviewed the sample.");
+    assert!(watch.flush(100_000).is_empty());
+    assert_eq!(
+        accept(&ctx, &event, CompletionPolicy::default()).unwrap(),
+        Receipt::Accepted
+    );
+    assert_eq!(
+        accept(&ctx, &event, CompletionPolicy::default()).unwrap(),
+        Receipt::Duplicate
+    );
 }
 
 #[test]

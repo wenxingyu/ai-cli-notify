@@ -220,13 +220,25 @@ fn has_block(record: &Value, kind: &str) -> bool {
 }
 
 impl Turn {
+    pub(crate) fn deadline(&self, interactive_only: bool) -> Option<u64> {
+        self.due
+            .filter(|_| !self.notified && !self.waiting_on_tool && !(self.sdk && interactive_only))
+    }
+
+    pub(crate) fn note_origin(&mut self, record: &Value) {
+        if record["isSidechain"] != true
+            && record["agent_id"].as_str().is_none()
+            && origin(record) == Some(true)
+        {
+            self.sdk = true;
+        }
+    }
+
     fn observe(&mut self, record: &Value, now: u64) {
         if record["isSidechain"] == true || record["agent_id"].as_str().is_some() {
             return;
         }
-        if origin(record) == Some(true) {
-            self.sdk = true;
-        }
+        self.note_origin(record);
         if let Some(path) = path_at(record, &["cwd"]) {
             self.cwd = Some(path);
         }

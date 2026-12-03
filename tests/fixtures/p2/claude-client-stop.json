@@ -1,0 +1,15 @@
+{
+  "session_id": "claude-client-sdk",
+  "transcript_path": "claude-client-sdk.jsonl",
+  "cwd": "<project>",
+  "prompt_id": "claude-client-prompt",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Reviewed the sample.",
+  "background_tasks": [],
+  "session_crons": []
+}

@@ -1,4 +1,4 @@
-name: P2 Source tests
+name: Source and Watch tests
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     paths:
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'crates/notify-sources/**'
+      - 'crates/**'
       - 'tests/fixtures/**'
       - 'tests/integration/p2-plugin-bridges.test.cjs'
       - '.github/workflows/p2-source-tests.yml'

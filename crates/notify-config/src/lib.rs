@@ -1,0 +1,386 @@
+mod env;
+mod paths;
+
+pub use env::{CredentialSource, Environment, DATA_KEYS, ENV_KEYS};
+pub use paths::{is_watch_log, EnvStatus, Paths};
+use serde_json::{json, Value};
+use std::{io, path::PathBuf};
+
+const LIMIT: u64 = 16 * 1024 * 1024;
+const DEFAULT: &str = include_str!("../../../tests/fixtures/config/settings-defaults.json");
+pub const CHANNELS: [&str; 6] = ["desktop", "sound", "telegram", "webhook", "email", "gotify"];
+
+#[derive(Clone)]
+pub struct Settings {
+    value: Value,
+    pub warning: Option<String>,
+}
+
+impl Settings {
+    pub fn load(paths: &Paths, env: &Environment) -> Self {
+        match load_raw(paths) {
+            Ok(raw) => Self {
+                value: effective(&raw.value, env),
+                warning: None,
+            },
+            Err(error) => Self {
+                value: effective(&Value::Null, env),
+                warning: Some(error.to_string()),
+            },
+        }
+    }
+
+    /// A scoped read-modify-write. A None patch explicitly migrates settings on disk.
+    pub fn save_patch(paths: &Paths, env: &Environment, patch: Option<Value>) -> io::Result<Self> {
+        let dest = paths.settings();
+        let _lock = notify_storage::lock(&notify_storage::sibling(&dest, ".lock")?)?;
+        let raw = load_raw(paths)?;
+        let mut normalized = if patch.is_some() {
+            effective(&raw.value, env)
+        } else {
+            normalize(&raw.value)
+        };
+        if let Some(patch) = patch {
+            let map = patch
+                .as_object()
+                .ok_or_else(|| notify_storage::invalid("config patch must be a JSON object"))?;
+            let defaults: Value = serde_json::from_str(DEFAULT).expect("checked-in P0 defaults");
+            let target = normalized.as_object_mut().expect("normalized object");
+            for (key, patch_value) in map {
+                let mut patch_value = patch_value.clone();
+                if let Some(previous) = target.get(key) {
+                    preserve_extensions(previous, &mut patch_value, &defaults[key]);
+                }
+                target.insert(key.clone(), patch_value);
+            }
+            normalized = normalize(&normalized);
+        }
+        if let Some(before) = raw.bytes {
+            let suffix = if raw.path == dest {
+                ".bak"
+            } else {
+                ".legacy.bak"
+            };
+            notify_storage::write(&notify_storage::sibling(&dest, suffix)?, &before)?;
+        }
+        let encoded = serde_json::to_vec_pretty(&normalized).map_err(data_error)?;
+        notify_storage::write(&dest, &encoded)?;
+        Ok(Self {
+            value: normalized,
+            warning: None,
+        })
+    }
+
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+    pub fn source(&self, source: &str) -> &Value {
+        &self.value["sources"][source]
+    }
+    fn policy_source(&self, source: &str) -> &Value {
+        let configured = self.source(source);
+        if configured.is_null() {
+            self.source("claude")
+        } else {
+            configured
+        }
+    }
+    pub fn source_enabled(&self, source: &str) -> bool {
+        truthy(&self.policy_source(source)["enabled"])
+    }
+    pub fn threshold_ms(&self, source: &str) -> u64 {
+        (number(&self.policy_source(source)["minDurationMinutes"])
+            .unwrap_or_default()
+            .max(0.0)
+            * 60_000.0) as u64
+    }
+    pub fn channel_enabled(&self, source: &str, channel: &str) -> bool {
+        truthy(&self.value["channels"][channel]["enabled"])
+            && truthy(&self.source(source)["channels"][channel])
+    }
+    pub fn watch_only(&self) -> bool {
+        let value = &self.value["ui"]["notificationMode"];
+        truthy(value) && value != "hooks"
+    }
+    pub fn dedupe_ms(&self, env: &Environment) -> u64 {
+        env.nonempty("NOTIFICATION_DEDUPE_MS")
+            .and_then(|n| n.parse::<f64>().ok())
+            .filter(|n| n.is_finite())
+            .map(|n| n as u64)
+            .unwrap_or(120_000)
+            .max(30_000)
+    }
+    pub fn env_name<'a>(&'a self, channel: &str, config_key: &str, default: &'a str) -> &'a str {
+        string(&self.value["channels"][channel][config_key]).unwrap_or(default)
+    }
+    pub fn channel_value(
+        &self,
+        env: &Environment,
+        channel: &str,
+        key: &str,
+        env_key: &str,
+        default: &str,
+    ) -> String {
+        env.nonempty(self.env_name(channel, env_key, default))
+            .or_else(|| string(&self.value["channels"][channel][key]))
+            .unwrap_or_default()
+            .to_owned()
+    }
+    pub fn webhook_urls(&self, env: &Environment, source: &str) -> Vec<String> {
+        let known = matches!(
+            source.to_ascii_lowercase().as_str(),
+            "claude"
+                | "codex"
+                | "gemini"
+                | "opencode"
+                | "zcode"
+                | "deepseek"
+                | "grok"
+                | "antigravity"
+        );
+        let per_env = known
+            .then(|| env.get(&format!("{}_WEBHOOK_URLS", source.to_ascii_uppercase())))
+            .flatten();
+        let global = &self.value["channels"]["webhook"];
+        for urls in [
+            split_urls(per_env),
+            value_urls(&self.source(source)["webhookUrls"]),
+            split_urls(env.get(self.env_name("webhook", "urlsEnv", "WEBHOOK_URLS"))),
+            value_urls(&global["urls"]),
+        ] {
+            if !urls.is_empty() {
+                return urls;
+            }
+        }
+        Vec::new()
+    }
+}
+
+fn split_urls(raw: Option<&str>) -> Vec<String> {
+    stable_urls(raw.unwrap_or_default().split(','))
+}
+fn value_urls(value: &Value) -> Vec<String> {
+    if let Some(list) = value.as_array() {
+        stable_urls(list.iter().filter_map(Value::as_str))
+    } else {
+        split_urls(value.as_str())
+    }
+}
+fn stable_urls<'a>(values: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    values
+        .into_iter()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && seen.insert(*s))
+        .map(str::to_owned)
+        .collect()
+}
+struct Raw {
+    value: Value,
+    path: PathBuf,
+    bytes: Option<Vec<u8>>,
+}
+fn load_raw(paths: &Paths) -> io::Result<Raw> {
+    let dest = paths.settings();
+    for path in [&dest, &paths.legacy_config] {
+        if let Some(raw) = notify_storage::read(path, LIMIT)? {
+            return Ok(Raw {
+                value: decode(&raw)?,
+                path: path.clone(),
+                bytes: Some(raw),
+            });
+        }
+    }
+    Ok(Raw {
+        value: Value::Null,
+        path: dest,
+        bytes: None,
+    })
+}
+fn data_error(error: impl std::fmt::Display) -> io::Error {
+    notify_storage::invalid(error.to_string())
+}
+
+fn decode(raw: &[u8]) -> io::Result<Value> {
+    let value = if raw.starts_with(&[0xff, 0xfe]) || raw.starts_with(&[0xfe, 0xff]) {
+        let (pairs, remainder) = raw[2..].as_chunks::<2>();
+        if !remainder.is_empty() {
+            return Err(notify_storage::invalid("invalid UTF-16 settings length"));
+        }
+        let little = raw[0] == 0xff;
+        let units: Vec<_> = pairs
+            .iter()
+            .map(|&b| {
+                if little {
+                    u16::from_le_bytes(b)
+                } else {
+                    u16::from_be_bytes(b)
+                }
+            })
+            .collect();
+        serde_json::from_str(
+            String::from_utf16(&units)
+                .map_err(data_error)?
+                .trim_start_matches('\u{feff}'),
+        )
+    } else {
+        serde_json::from_slice(raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(raw))
+    };
+    let value: Value = value.map_err(data_error)?;
+    if !value.is_object() {
+        return Err(notify_storage::invalid("settings must be a JSON object"));
+    }
+    Ok(value)
+}
+
+fn effective(raw: &Value, env: &Environment) -> Value {
+    let mut config = normalize(raw);
+    for (key, channels) in [
+        (
+            "NOTIFICATION_ENABLED",
+            &["webhook", "telegram", "email", "gotify"][..],
+        ),
+        ("SOUND_ENABLED", &["sound"][..]),
+    ] {
+        if let Some(value) = env.get(key).and_then(bool_text) {
+            for channel in channels {
+                if !raw["channels"][*channel]["enabled"].is_boolean() {
+                    set_nested(&mut config, &["channels", channel, "enabled"], json!(value));
+                }
+            }
+        }
+    }
+    config
+}
+
+pub fn normalize(raw: &Value) -> Value {
+    let mut config: Value = serde_json::from_str(DEFAULT).expect("checked-in P0 defaults");
+    if raw.is_object() {
+        merge(&mut config, raw);
+    }
+    config["version"] = json!(2);
+    if raw["version"] == 2 {
+        if raw["channels"].get("webhook").is_none() {
+            if let Some(on) = raw["channels"]["feishu"]["enabled"].as_bool() {
+                set_nested(&mut config, &["channels", "webhook", "enabled"], json!(on));
+            }
+        }
+        let url = string(&raw["channels"]["feishu"]["webhookUrl"]);
+        if value_urls(&config["channels"]["webhook"]["urls"]).is_empty() {
+            if let Some(url) = url {
+                set_nested(&mut config, &["channels", "webhook", "urls"], json!([url]));
+            }
+        }
+        if let Some(sources) = raw["sources"].as_object() {
+            for (name, source) in sources {
+                if let Some(value) = source["channels"].get("feishu") {
+                    set_nested(
+                        &mut config,
+                        &["sources", name, "channels", "webhook"],
+                        value.clone(),
+                    );
+                }
+            }
+        }
+        if number(&config["summary"]["timeoutMs"]) == Some(15_000.0) {
+            set_nested(&mut config, &["summary", "timeoutMs"], json!(30_000));
+        }
+    } else {
+        for (old, new) in [
+            ("feishu", "webhook"),
+            ("telegram", "telegram"),
+            ("sound", "sound"),
+        ] {
+            let legacy = &raw["notification"][old]["enabled"];
+            if let Some(value) = legacy
+                .as_bool()
+                .or_else(|| legacy.as_str().and_then(bool_text))
+            {
+                set_nested(
+                    &mut config,
+                    &["sources", "claude", "channels", new],
+                    json!(value),
+                );
+            }
+        }
+        if let Some(url) = string(&raw["notification"]["feishu"]["webhook_url"]) {
+            if value_urls(&config["channels"]["webhook"]["urls"]).is_empty() {
+                set_nested(&mut config, &["channels", "webhook", "urls"], json!([url]));
+            }
+        }
+    }
+    config
+}
+
+fn set_nested(value: &mut Value, path: &[&str], new: Value) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    let mut parent = value;
+    for key in parents {
+        let Some(object) = parent.as_object_mut() else {
+            return;
+        };
+        parent = object.entry(*key).or_insert_with(|| json!({}));
+    }
+    if let Some(object) = parent.as_object_mut() {
+        object.insert((*last).into(), new);
+    }
+}
+fn merge(base: &mut Value, overrides: &Value) {
+    if let (Some(target), Some(source)) = (base.as_object_mut(), overrides.as_object()) {
+        for (key, value) in source {
+            merge(target.entry(key).or_insert(Value::Null), value);
+        }
+    } else {
+        base.clone_from(overrides);
+    }
+}
+
+fn preserve_extensions(previous: &Value, patch: &mut Value, defaults: &Value) {
+    if let (Some(prior), Some(target)) = (previous.as_object(), patch.as_object_mut()) {
+        for (key, value) in prior {
+            match target.get_mut(key) {
+                Some(incoming) => preserve_extensions(value, incoming, &defaults[key]),
+                None if defaults.get(key).is_none() => {
+                    target.insert(key.clone(), value.clone());
+                }
+                None if value.is_object() => {
+                    let mut extensions = json!({});
+                    preserve_extensions(value, &mut extensions, &defaults[key]);
+                    if extensions.as_object().is_some_and(|map| !map.is_empty()) {
+                        target.insert(key.clone(), extensions);
+                    }
+                }
+                None => (),
+            }
+        }
+    }
+}
+pub fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+pub fn number(value: &Value) -> Option<f64> {
+    value
+        .as_f64()
+        .or_else(|| value.as_str()?.trim().parse::<f64>().ok())
+        .filter(|f| f.is_finite())
+}
+pub fn string(value: &Value) -> Option<&str> {
+    value.as_str().map(str::trim).filter(|s| !s.is_empty())
+}
+pub fn bool_text(text: &str) -> Option<bool> {
+    if text.trim().eq_ignore_ascii_case("true") {
+        Some(true)
+    } else if text.trim().eq_ignore_ascii_case("false") {
+        Some(false)
+    } else {
+        None
+    }
+}

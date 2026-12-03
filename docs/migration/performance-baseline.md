@@ -1,6 +1,6 @@
 # 性能基准方案
 
-原实现与 Rust 使用同机配对、相同 fixture、设置/User 环境、输出通道和时钟。源码 Node 与原打包程序分开报告，Node 冷/热均启动新进程，热是缓存已热。Rust 同时报告新进程 CLI 和已经运行 daemon 的 client+daemon。当前已测原源码 CLI 的三项热启动。测试套件与 Vite 构建耗时另见测试基线。
+原实现与 Rust 使用同机配对、相同 fixture、设置/User 环境、输出通道和时钟。源码 Node 与原打包程序分开报告，Node 冷/热均启动新进程，热是缓存已热。Rust 同时报告新进程 CLI 和已经运行 daemon 的 client+daemon。当前已测原源码 CLI 的三项热启动。P3 已加入 Windows Codex Watch 短窗空闲和并发对比，原方案中的长窗、其他来源及主机仍待测。 [P3 实测](P3-acceptance-report.md#release-性能)
 
 ## 指标与方法
 

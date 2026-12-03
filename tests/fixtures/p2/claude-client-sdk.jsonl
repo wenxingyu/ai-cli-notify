@@ -1,0 +1,2 @@
+{"type": "user", "entrypoint": "sdk-cli", "promptSource": "sdk", "isSidechain": false, "timestamp": "2024-01-01T00:00:00.000Z", "cwd": "<project>", "message": {"role": "user", "content": "Review the sample."}}
+{"type": "assistant", "entrypoint": "sdk-cli", "isSidechain": false, "timestamp": "2024-01-01T00:00:01.000Z", "cwd": "<project>", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reviewed the sample."}]}}

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Deepseek;
 const ID: SourceId = SourceId::Deepseek;
 const PACKAGE: &str = "ai-cli-complete-notify-deepseek-plugin";
-const MARKER: &str = "ai-cli-complete-notify:deepseek-plugin:v1";
 const SOURCE: &str = include_str!("../bridges/deepseek.js");
+const PATCH: &str = "# ai-cli-complete-notify:deepseek-plugin:v1\n- insert:\n    - id: ai-cli-complete-notify-deepseek\n      name: ai-cli-complete-notify-deepseek-plugin\n";
 const FILES: [&str; 3] = ["index.js", "cordis.patch.yml", "package.json"];
 
 impl SourceAdapter for Deepseek {
@@ -52,18 +52,15 @@ impl SourceAdapter for Deepseek {
         let dir = directory(ctx);
         safe_dirs(&dir.join("index.js"), 1)?;
         std::fs::create_dir_all(&dir)?;
-        let manifest = json!({
-            "name":PACKAGE, "version":"1.0.0", "type":"module", "main":"index.js",
-            "files":["index.js","cordis.patch.yml"], "aiCliCompleteNotify":"deepseek-plugin:v1",
-            "dsh":{"bundle":{"patch":"./cordis.patch.yml"}}
-        });
         let cmd = json!({"command":ctx.program()?, "args":ctx.arguments(ID, &[])?});
         let contents = [
-            SOURCE.replace("__NOTIFY_COMMAND__", &serde_json::to_string(&cmd)?).into_bytes(),
-            format!("# {MARKER}\n- insert:\n    - id: ai-cli-complete-notify-deepseek\n      name: {PACKAGE}\n").into_bytes(),
-            config::encode(&manifest)?,
+            SOURCE
+                .replace("__NOTIFY_COMMAND__", &serde_json::to_string(&cmd)?)
+                .into_bytes(),
+            PATCH.as_bytes().to_vec(),
+            config::encode(&manifest())?,
         ];
-        bundle_edit(&dir, Some(contents))?;
+        bundle_edit(&dir, Some(contents), ctx)?;
         self.hook_status(ctx)
     }
     fn uninstall_hooks(&self, ctx: &InstallContext) -> Result<HookStatus> {
@@ -73,7 +70,7 @@ impl SourceAdapter for Deepseek {
             return Err(Error::Conflict("DeepSeek Desktop registration is active or unverified; remove it from the profile first".into()));
         }
         if dir.exists() {
-            bundle_edit(&dir, None)?;
+            bundle_edit(&dir, None, ctx)?;
         }
         self.hook_status(ctx)
     }
@@ -82,7 +79,7 @@ impl SourceAdapter for Deepseek {
         safe_dirs(&path, 1)?;
         let installed = FILES.into_iter().all(|name| {
             config::read(&directory(ctx).join(name))
-                .is_ok_and(|raw| raw.is_some_and(|bytes| owned(name, &bytes)))
+                .is_ok_and(|raw| raw.is_some_and(|bytes| owned(name, &bytes, ctx)))
         });
         let mut status = HookStatus::new(path, installed);
         let (registered, reason) = if ctx.platform == Platform::Macos {
@@ -163,53 +160,57 @@ fn install_command(ctx: &InstallContext) -> Result<String> {
     ))
 }
 
-fn owned(name: &str, bytes: &[u8]) -> bool {
+fn manifest() -> Value {
+    json!({
+        "name":PACKAGE, "version":"1.0.0", "type":"module", "main":"index.js",
+        "files":["index.js","cordis.patch.yml"], "aiCliCompleteNotify":"deepseek-plugin:v1",
+        "dsh":{"bundle":{"patch":"./cordis.patch.yml"}}
+    })
+}
+
+fn owned(name: &str, bytes: &[u8], ctx: &InstallContext) -> bool {
     match name {
-        "package.json" => config::decode(bytes).is_ok_and(|v| {
-            v["name"] == PACKAGE && v["aiCliCompleteNotify"] == "deepseek-plugin:v1"
-        }),
-        "index.js" => bytes.starts_with(format!("// {MARKER}").as_bytes()),
-        "cordis.patch.yml" => bytes.starts_with(format!("# {MARKER}").as_bytes()),
+        "package.json" => config::decode(bytes).is_ok_and(|v| v == manifest()),
+        "cordis.patch.yml" => {
+            std::str::from_utf8(bytes).is_ok_and(|yaml| yaml.replace("\r\n", "\n") == PATCH)
+        }
+        "index.js" => {
+            let template = SOURCE.replace("\r\n", "\n");
+            let (prefix, suffix) = template.split_once("__NOTIFY_COMMAND__").unwrap();
+            std::str::from_utf8(bytes).is_ok_and(|script| {
+                let script = script.replace("\r\n", "\n");
+                script
+                    .strip_prefix(prefix)
+                    .and_then(|body| body.strip_suffix(suffix))
+                    .and_then(|command| serde_json::from_str::<Value>(command).ok())
+                    .is_some_and(|argv| {
+                        argv.as_object().is_some_and(|fields| fields.len() == 2)
+                            && super::owned_process(&argv, ID, ctx)
+                    })
+            })
+        }
         _ => false,
     }
 }
 
-fn bundle_edit(dir: &Path, desired: Option<[Vec<u8>; 3]>) -> Result<()> {
+fn bundle_edit(dir: &Path, desired: Option<[Vec<u8>; 3]>, ctx: &InstallContext) -> Result<()> {
     let _lock = config::lock(&dir.join(".bundle.notify.lock"))?;
-    // Validate before installing any file. Uninstall only encounters owned members.
-    let mut paths = Vec::new();
+    // Leave the whole bundle intact when any member contains unmanaged changes.
     for name in FILES {
-        let path = dir.join(name);
-        match config::read(&path) {
-            Ok(Some(bytes)) if !owned(name, &bytes) => {
-                if desired.is_some() {
-                    return Err(Error::Conflict(format!(
-                        "foreign DeepSeek bundle file: {name}"
-                    )));
-                }
-            }
-            Err(error) => {
-                if desired.is_some() {
-                    return Err(error);
-                }
-            }
-            _ => paths.push((name, path)),
+        if config::read(&dir.join(name))?.is_some_and(|bytes| !owned(name, &bytes, ctx)) {
+            return Err(Error::Conflict(format!(
+                "foreign DeepSeek bundle file: {name}"
+            )));
         }
     }
-    for (name, path) in paths {
-        let change = desired.as_ref().and_then(|parts| {
-            FILES
-                .iter()
-                .position(|entry| *entry == name)
-                .map(|index| &parts[index])
-        });
-        config::edit(&path, desired.is_some(), |before| {
-            if before.is_some_and(|bytes| !owned(name, bytes)) {
+    for (index, name) in FILES.into_iter().enumerate() {
+        config::edit(&dir.join(name), desired.is_some(), |before| {
+            if before.is_some_and(|bytes| !owned(name, bytes, ctx)) {
                 return Err(Error::Conflict(format!(
                     "foreign DeepSeek bundle file: {name}"
                 )));
             }
-            Ok(change.cloned())
+            Ok(desired.as_ref().map(|parts| parts[index].clone()))
         })?;
     }
     Ok(())

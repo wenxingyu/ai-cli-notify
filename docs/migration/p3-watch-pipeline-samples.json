@@ -1,0 +1,157 @@
+{
+  "os": "windows",
+  "architecture": "x86_64",
+  "unit": "ns",
+  "scenarios": [
+    {
+      "sessions": 1,
+      "large_file_bytes": 33559303,
+      "initial_attach_ns": 13003700,
+      "write_to_callback_ns": {
+        "n": 30,
+        "min": 357100,
+        "p50": 435900,
+        "p95": 527200,
+        "max": 683100
+      },
+      "incremental_read_ns": {
+        "n": 30,
+        "min": 81500,
+        "p50": 102500,
+        "p95": 131700,
+        "max": 132800
+      },
+      "jsonl_parse_ns": {
+        "n": 30,
+        "min": 13500,
+        "p50": 16900,
+        "p95": 24500,
+        "max": 35200
+      },
+      "normalize_ns": {
+        "n": 30,
+        "min": 33400,
+        "p50": 41200,
+        "p95": 126300,
+        "max": 130500
+      },
+      "core_apply_ns": {
+        "n": 30,
+        "min": 6300,
+        "p50": 8500,
+        "p95": 14000,
+        "max": 38600
+      },
+      "write_to_core_ns": {
+        "n": 30,
+        "min": 11299100,
+        "p50": 14074000,
+        "p95": 16762000,
+        "max": 17561600
+      },
+      "burst_turns": 10,
+      "burst_ns": 13401800,
+      "burst_used_reconcile": false
+    },
+    {
+      "sessions": 10,
+      "large_file_bytes": 33554758,
+      "initial_attach_ns": 9554300,
+      "write_to_callback_ns": {
+        "n": 30,
+        "min": 323900,
+        "p50": 440800,
+        "p95": 623900,
+        "max": 652700
+      },
+      "incremental_read_ns": {
+        "n": 30,
+        "min": 71500,
+        "p50": 111900,
+        "p95": 174600,
+        "max": 265200
+      },
+      "jsonl_parse_ns": {
+        "n": 30,
+        "min": 11700,
+        "p50": 17300,
+        "p95": 24400,
+        "max": 33600
+      },
+      "normalize_ns": {
+        "n": 30,
+        "min": 29900,
+        "p50": 40200,
+        "p95": 55300,
+        "max": 59000
+      },
+      "core_apply_ns": {
+        "n": 30,
+        "min": 5900,
+        "p50": 8400,
+        "p95": 18700,
+        "max": 58100
+      },
+      "write_to_core_ns": {
+        "n": 30,
+        "min": 10504300,
+        "p50": 12918700,
+        "p95": 16347000,
+        "max": 17176300
+      },
+      "burst_turns": 100,
+      "burst_ns": 36480400,
+      "burst_used_reconcile": false
+    },
+    {
+      "sessions": 100,
+      "large_file_bytes": 33554420,
+      "initial_attach_ns": 35522300,
+      "write_to_callback_ns": {
+        "n": 30,
+        "min": 288100,
+        "p50": 437400,
+        "p95": 644900,
+        "max": 650800
+      },
+      "incremental_read_ns": {
+        "n": 30,
+        "min": 82600,
+        "p50": 139000,
+        "p95": 244800,
+        "max": 294600
+      },
+      "jsonl_parse_ns": {
+        "n": 30,
+        "min": 13000,
+        "p50": 19400,
+        "p95": 27000,
+        "max": 28900
+      },
+      "normalize_ns": {
+        "n": 30,
+        "min": 27400,
+        "p50": 42500,
+        "p95": 57100,
+        "max": 63300
+      },
+      "core_apply_ns": {
+        "n": 30,
+        "min": 5300,
+        "p50": 8500,
+        "p95": 13200,
+        "max": 13600
+      },
+      "write_to_core_ns": {
+        "n": 30,
+        "min": 2285300,
+        "p50": 11968700,
+        "p95": 15582700,
+        "max": 16330700
+      },
+      "burst_turns": 1000,
+      "burst_ns": 172190700,
+      "burst_used_reconcile": false
+    }
+  ]
+}

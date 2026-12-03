@@ -8,7 +8,7 @@ use crate::{
     SourceAdapter, SourceId,
 };
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 
 pub(crate) struct Codex;
@@ -279,7 +279,9 @@ pub(crate) struct Session {
     cwd: Option<PathBuf>,
     turn: String,
     turns: HashSet<String>,
+    turn_order: VecDeque<String>,
     emitted: HashSet<String>,
+    emitted_order: VecDeque<String>,
     goal: String,
     goal_turn: String,
     user: String,
@@ -292,6 +294,10 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    pub(crate) fn deadline(&self) -> Option<u64> {
+        self.pending_completion.as_ref().map(|pending| pending.due)
+    }
+
     pub(crate) fn parent(&self) -> Option<&str> {
         self.fork_parent.as_deref()
     }
@@ -328,7 +334,7 @@ impl Session {
     fn begin(&mut self, id: &str, now: u64) {
         self.turn = id.to_owned();
         if !id.is_empty() {
-            self.turns.insert(id.to_owned());
+            remember(&mut self.turns, &mut self.turn_order, id);
         }
         self.started = Some(now);
         self.user.clear();
@@ -439,6 +445,11 @@ impl Session {
                 }
             }
             if user {
+                // A response to an asynchronous input can resume without a turn ID.
+                // The following explicit completion supplies the ID in that case.
+                if self.async_pending && id.is_empty() {
+                    self.turn.clear();
+                }
                 self.pending_input.clear();
                 self.anonymous = 0;
                 self.async_pending = false;
@@ -464,10 +475,12 @@ impl Session {
             }
             if !id.is_empty() {
                 self.turn = id.to_owned();
-                self.turns.insert(id.to_owned());
+                remember(&mut self.turns, &mut self.turn_order, id);
             }
             self.pending_completion = None;
-            if !self.turn.is_empty() && !self.emitted.insert(self.turn.clone()) {
+            if !self.turn.is_empty()
+                && !remember(&mut self.emitted, &mut self.emitted_order, &self.turn)
+            {
                 return output;
             }
             let completion = completion_text(payload);
@@ -550,6 +563,10 @@ impl Session {
                 if matches!(tool, "request_user_input" | "request_user_input_async") =>
             {
                 self.pending_completion = None;
+                if self.pending_input.len().saturating_add(self.anonymous) >= 1024 {
+                    self.async_pending = true;
+                    return;
+                }
                 if call_id.is_empty() {
                     self.anonymous += 1;
                 } else {
@@ -594,6 +611,19 @@ impl Session {
             _ => (),
         }
     }
+}
+
+fn remember(set: &mut HashSet<String>, order: &mut VecDeque<String>, id: &str) -> bool {
+    if !set.insert(id.to_owned()) {
+        return false;
+    }
+    order.push_back(id.to_owned());
+    if order.len() > 8192 {
+        if let Some(oldest) = order.pop_front() {
+            set.remove(&oldest);
+        }
+    }
+    true
 }
 
 fn request_text(data: &Value) -> String {

@@ -1,0 +1,159 @@
+use notify_config::{Environment, Paths, Settings};
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn paths(root: &Path, env: &Environment, mac: bool) -> Paths {
+    Paths::resolve(
+        root.join("cwd"),
+        root.join("bin/ai-reminder"),
+        root.join("home"),
+        env,
+        mac,
+    )
+}
+fn env(vars: &[(&str, &str)]) -> Environment {
+    Environment::new(
+        vars.iter()
+            .map(|(key, value)| (key.to_string(), value.to_string())),
+    )
+}
+fn file(path: &Path, data: impl AsRef<[u8]>) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, data).unwrap();
+}
+
+#[test]
+fn environment_priority_is_explicit_or_inherited_and_first_file_only() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let explicit = sandbox.path().join("profile.env");
+    file(&explicit,"WEBHOOK_URLS=https://explicit.invalid\nSOUND_ENABLED=false\nONLY_EXPLICIT=\"line\\nnext\"\n");
+    let explicit_value = explicit.to_str().unwrap();
+    let process = env(&[
+        ("AI_CLI_COMPLETE_NOTIFY_ENV_PATH", explicit_value),
+        ("WEBHOOK_URLS", "https://process.invalid"),
+    ]);
+    let picked = paths(sandbox.path(), &process, false);
+    file(&picked.cwd.join(".env"), "ONLY_CWD=1\n");
+    file(
+        &picked.exe.with_file_name(".env"),
+        "WEBHOOK_URLS=https://beside.invalid\nCODEX_WEBHOOK_URLS=https://source.invalid\n",
+    );
+    let loaded = process.load(&picked.candidates, picked.explicit_env.as_deref());
+    assert_eq!(
+        loaded.nonempty("WEBHOOK_URLS"),
+        Some("https://explicit.invalid")
+    );
+    assert_eq!(loaded.get("ONLY_EXPLICIT"), Some("line\nnext"));
+    assert_eq!(loaded.get("ONLY_CWD"), None);
+    assert_eq!(loaded.describe("WEBHOOK_URLS", false).source, "env-file");
+
+    let process = env(&[("WEBHOOK_URLS", "https://process.invalid")]);
+    let picked = paths(sandbox.path(), &process, false);
+    let loaded = process.load(&picked.candidates, None);
+    assert_eq!(
+        loaded.nonempty("WEBHOOK_URLS"),
+        Some("https://process.invalid")
+    );
+    assert_eq!(
+        loaded.describe("WEBHOOK_URLS", false).shadows_env_file,
+        Some(true)
+    );
+    assert_eq!(loaded.get("ONLY_CWD"), None);
+    let cfg = Settings::load(&picked, &loaded);
+    assert_eq!(
+        cfg.webhook_urls(&loaded, "codex"),
+        ["https://source.invalid"]
+    );
+    assert_eq!(
+        cfg.webhook_urls(&loaded, "claude"),
+        ["https://process.invalid"]
+    );
+}
+
+#[test]
+fn packaged_macos_uses_data_dir_first_and_env_example_is_idempotent() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let process = env(&[("AI_CLI_COMPLETE_NOTIFY_PACKAGED", "1")]);
+    let picked = paths(sandbox.path(), &process, true);
+    assert_eq!(picked.recommended_env, picked.data_dir.join(".env"));
+    assert!(picked.env_status(true).example_created);
+    assert!(!picked.env_status(true).example_created);
+    file(&picked.data_dir.join(".env"), "NOTIFICATION_ENABLED=true\n");
+    file(
+        &picked.exe.with_file_name(".env"),
+        "NOTIFICATION_ENABLED=false\n",
+    );
+    let loaded = process.load(&picked.candidates, None);
+    assert_eq!(loaded.get("NOTIFICATION_ENABLED"), Some("true"));
+}
+
+#[test]
+fn stored_flags_and_source_routing_precede_global_values() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let process = env(&[
+        ("NOTIFICATION_ENABLED", "false"),
+        ("WEBHOOK_URLS", "https://global.invalid"),
+        ("NOTIFICATION_DEDUPE_MS", "12"),
+    ]);
+    let picked = paths(sandbox.path(), &process, false);
+    file(&picked.settings(),serde_json::to_vec(&json!({"version":2,
+        "channels":{"webhook":{"enabled":true}},
+        "sources":{"codex":{"minDurationMinutes":"1.5","webhookUrls":["https://config.invalid","https://config.invalid"]}}
+    })).unwrap());
+    let settings = Settings::load(&picked, &process);
+    assert!(settings.channel_enabled("codex", "webhook"));
+    assert_eq!(settings.threshold_ms("codex"), 90_000);
+    assert_eq!(
+        settings.webhook_urls(&process, "codex"),
+        ["https://config.invalid"]
+    );
+    assert_eq!(settings.dedupe_ms(&process), 30_000);
+}
+
+#[test]
+fn migration_saves_a_byte_backup_preserves_extensions_and_decodes_utf16() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let process = Environment::default();
+    let picked = paths(sandbox.path(), &process, false);
+    let input = json!({"notification":{"feishu":{"enabled":"false","webhook_url":"https://legacy.invalid"}},
+        "app":{"name":"迁移"},"extra":{"preserve":true}}).to_string();
+    let bytes: Vec<_> = std::iter::once(0xfe)
+        .chain(std::iter::once(0xff))
+        .chain(input.encode_utf16().flat_map(u16::to_be_bytes))
+        .collect();
+    file(&picked.settings(), &bytes);
+    let loaded = Settings::load(&picked, &process);
+    assert_eq!(loaded.value()["app"]["name"], "迁移");
+    assert_eq!(loaded.value()["extra"]["preserve"], true);
+    assert!(!loaded.channel_enabled("claude", "webhook"));
+    assert_eq!(
+        loaded.webhook_urls(&process, "claude"),
+        ["https://legacy.invalid"]
+    );
+    let changed = Settings::save_patch(&picked, &process, None).unwrap();
+    assert_eq!(changed.value()["version"], 2);
+    assert_eq!(
+        std::fs::read(picked.settings().with_file_name("settings.json.bak")).unwrap(),
+        bytes
+    );
+
+    file(
+        &picked.settings(),
+        serde_json::to_vec(
+            &json!({"version":2,"ui":{"hideDockIcon":true,"extension":{"hash":7}},
+        "channels":{"webhook":{"x-test":1,"enabled":false}}}),
+        )
+        .unwrap(),
+    );
+    let changed=Settings::save_patch(&picked,&process,Some(json!({"ui":{"language":"en"},"channels":{"webhook":{"urls":["https://patched.invalid"]}}}))).unwrap();
+    assert_eq!(changed.value()["ui"]["hideDockIcon"], false);
+    assert_eq!(changed.value()["ui"]["extension"]["hash"], 7);
+    assert_eq!(changed.value()["channels"]["webhook"]["x-test"], 1);
+    let valid: Value = serde_json::from_slice(&std::fs::read(picked.settings()).unwrap()).unwrap();
+    assert_eq!(valid["ui"]["language"], "en");
+
+    file(&picked.settings(), b"damaged");
+    assert!(Settings::load(&picked, &process).warning.is_some());
+    assert!(Settings::save_patch(&picked, &process, Some(json!({"version":2}))).is_err());
+    assert_eq!(std::fs::read(picked.settings()).unwrap(), b"damaged");
+}

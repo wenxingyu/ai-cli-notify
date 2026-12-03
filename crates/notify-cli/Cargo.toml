@@ -1,0 +1,27 @@
+[package]
+name = "notify-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+notify-config = { path = "../notify-config" }
+notify-core = { path = "../notify-core" }
+notify-state = { path = "../notify-state" }
+notify-types = { path = "../notify-types" }
+notify-sources = { path = "../notify-sources" }
+notify-watch = { path = "../notify-watch" }
+clap = { version = "4.5", features = ["derive"] }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ctrlc = { version = "3", features = ["termination"] }
+ureq = { version = "2.12", features = ["json"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+url = "2"
+tempfile.workspace = true
+
+[[bin]]
+name = "ai-reminder"
+path = "src/main.rs"
