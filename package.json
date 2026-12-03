@@ -1,0 +1,46 @@
+{
+  "name": "ai-cli-complete-notify",
+  "version": "2.20.0",
+  "description": "AI CLI Complete Notify：多种 AI CLI 任务完成提醒（Claude/Codex/Gemini），支持耗时阈值与多通道推送。",
+  "scripts": {
+    "dev": "node tools/desktop-build.mjs dev",
+    "dev:ui": "vite",
+    "build:ui": "vite build",
+    "typecheck": "tsc --noEmit",
+    "build:runtime": "node tools/desktop-build.mjs runtime",
+    "build:desktop": "node tools/desktop-build.mjs build",
+    "dist:portable": "node tools/desktop-build.mjs portable",
+    "dist:windows": "node tools/desktop-build.mjs build --bundles nsis",
+    "dist:mac": "node tools/desktop-build.mjs build --bundles app,dmg",
+    "dist:linux": "node tools/desktop-build.mjs build --bundles appimage,deb",
+    "test:desktop-ui": "node tools/desktop-regression.mjs",
+    "test:desktop-native": "node tools/desktop-native-smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@tauri-apps/plugin-notification": "^2.3.3",
+    "i18next": "^24.2.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-i18next": "^15.4.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.3.0",
+    "@tauri-apps/cli": "^2.3.0",
+    "@tauri-apps/plugin-dialog": "^2.2.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "playwright-core": "1.65.2",
+    "pngjs": "7.0.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1"
+  },
+  "private": true
+}

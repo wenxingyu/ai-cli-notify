@@ -15,6 +15,7 @@ members = [
     "crates/notify-daemon",
 ]
 default-members = ["crates/notify-cli"]
+exclude = ["src-tauri"]
 resolver = "2"
 
 [workspace.package]

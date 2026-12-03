@@ -20,6 +20,10 @@ workspace/
 └── ai-cli-complete-notify/         # 原项目，只读参考
 ```
 
+## 桌面开发
+
+桌面端开发可执行 `npm ci` 和 `npm run dev`。Windows 安装包使用 `npm run dist:windows`，便携目录使用 `npm run dist:portable`。macOS、Linux 的构建命令与桌面接口见 [桌面集成](docs/architecture/desktop-integration.md)。Node 用于构建 React 界面，桌面通知运行时随包提供为 Rust 二进制。
+
 ## 执行顺序
 
 1. 将本目录中的 `CLAUDE.md` 放到新工程根目录；Codex 也应遵守其中约束。

@@ -1,1 +1,7 @@
 /target/
+/node_modules/
+/dist-ui/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/binaries/
+/artifacts/p6/

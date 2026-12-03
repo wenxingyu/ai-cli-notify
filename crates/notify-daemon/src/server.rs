@@ -1,4 +1,5 @@
 use crate::{
+    desktop::Bridge,
     outbox::{self, Admission, Outbox},
     private, test_job,
     watch::{configuration, Driver, Logger, Spec},
@@ -33,6 +34,8 @@ struct Registration {
     watch: Spec,
     #[serde(default = "default_lease")]
     lease_ms: u64,
+    #[serde(default)]
+    native_desktop: bool,
 }
 
 fn default_lease() -> u64 {
@@ -42,6 +45,7 @@ fn default_lease() -> u64 {
 struct Shared {
     profile: Mutex<Profile>,
     outbox: Outbox,
+    desktop: Arc<Bridge>,
     admission: Mutex<()>,
     exit: AtomicBool,
     started: u64,
@@ -139,6 +143,7 @@ pub fn serve(profile: Profile) -> io::Result<()> {
     let shared = Arc::new(Shared {
         profile: Mutex::new(profile),
         outbox,
+        desktop: Arc::new(Bridge::default()),
         admission: Mutex::new(()),
         exit: AtomicBool::new(false),
         started: now_ms(),
@@ -413,6 +418,20 @@ fn dispatch(
             {
                 return Err(invalid("invalid watch session or lease"));
             }
+            if registration.native_desktop {
+                if !cfg!(target_os = "macos") || !registration.watch.sources.is_empty() {
+                    return Err(invalid(
+                        "native desktop registration requires macOS and a separate session",
+                    ));
+                }
+                shared.desktop.register(
+                    &registration.session_id,
+                    Duration::from_millis(registration.lease_ms),
+                );
+                return Ok(
+                    json!({"session_id":registration.session_id,"lease_ms":registration.lease_ms}),
+                );
+            }
             let mut registry = shared.registry.lock().expect("registry");
             if registry.len() >= 256 && !registry.contains_key(&registration.session_id) {
                 return Err(Fault::new(
@@ -443,6 +462,7 @@ fn dispatch(
                 .as_str()
                 .filter(|id| outbox::valid_id(id))
                 .ok_or_else(|| invalid("invalid session ID"))?;
+            shared.desktop.unregister(id);
             let removed = shared
                 .registry
                 .lock()
@@ -463,6 +483,13 @@ fn dispatch(
             drop(profile);
             shared.wake_watch();
             Ok(json!({"config_revision":revision}))
+        }
+        "TakeDesktopNotifications" => {
+            let id = request.payload["session_id"]
+                .as_str()
+                .filter(|id| outbox::valid_id(id))
+                .ok_or_else(|| invalid("invalid desktop session ID"))?;
+            Ok(json!({"notices":shared.desktop.take(id)}))
         }
         "Shutdown" => {
             shared.shutdown();
@@ -524,7 +551,9 @@ fn delivery_worker(shared: &Shared, maintain: bool) {
                     if shared.exit.load(Ordering::Acquire) {
                         break;
                     }
-                    shared.outbox.process(db, &id, &profile)?;
+                    shared
+                        .outbox
+                        .process(db, &id, &profile, shared.desktop.sink())?;
                 }
             }
             Outbox::delay(db)

@@ -60,6 +60,7 @@ impl Harness {
             force: false,
             skip_dedupe: false,
             native_bridge: false,
+            desktop_sink: None,
         };
         Self {
             _home: home,

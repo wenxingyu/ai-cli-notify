@@ -191,6 +191,7 @@ impl Outbox {
         db: &Connection,
         id: &str,
         profile: &Profile,
+        desktop_sink: Option<notify_channels::DesktopSink>,
     ) -> io::Result<Option<Value>> {
         let index = Sha256::digest(id.as_bytes())[0] % 64;
         let Some(_lock) = try_lock(&self.root.join(format!("delivery-{index}.lock")))? else {
@@ -208,7 +209,7 @@ impl Outbox {
             return Ok(None);
         };
         let result = match serde_json::from_slice::<Job>(&body) {
-            Ok(job) => match deliver(profile, &job, false) {
+            Ok(job) => match deliver(profile, &job, desktop_sink) {
                 Ok(report) => report,
                 Err(_) => {
                     db.execute(

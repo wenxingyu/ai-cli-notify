@@ -4,6 +4,7 @@ mod paths;
 pub use env::{CredentialSource, Environment, DATA_KEYS, ENV_KEYS};
 pub use paths::{is_watch_log, EnvStatus, Paths};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{io, path::PathBuf};
 
 const LIMIT: u64 = 16 * 1024 * 1024;
@@ -16,7 +17,53 @@ pub struct Settings {
     pub warning: Option<String>,
 }
 
+#[derive(serde::Serialize)]
+pub struct Snapshot {
+    pub revision: String,
+    pub config: Value,
+}
+
+pub enum Edit {
+    Saved(Snapshot),
+    Conflict(Snapshot),
+}
+
 impl Settings {
+    pub fn snapshot(paths: &Paths, env: &Environment) -> io::Result<Snapshot> {
+        Ok(load_raw(paths)?.snapshot(env))
+    }
+
+    /// Apply a recursive desktop patch against a disk revision, preserving fields
+    /// edited concurrently by CLI or other clients outside the patch.
+    pub fn edit(
+        paths: &Paths,
+        env: &Environment,
+        revision: &str,
+        patch: Value,
+    ) -> io::Result<Edit> {
+        if !patch.is_object() {
+            return Err(notify_storage::invalid("config patch must be an object"));
+        }
+        let _lock = notify_storage::lock(&notify_storage::sibling(&paths.settings(), ".lock")?)?;
+        let raw = load_raw(paths)?;
+        if raw.revision() != revision {
+            return Ok(Edit::Conflict(raw.snapshot(env)));
+        }
+        let mut value = if raw.bytes.is_none() {
+            json!({"version":2})
+        } else if raw.value["version"] == 2 {
+            raw.value.clone()
+        } else {
+            normalize(&raw.value)
+        };
+        merge(&mut value, &patch);
+        let encoded = publish_config(paths, raw, &value)?;
+        Ok(Edit::Saved(Snapshot {
+            revision: revision_of(Some(&encoded)),
+            config: effective(&value, env),
+        }))
+    }
+
     pub fn load(paths: &Paths, env: &Environment) -> Self {
         match load_raw(paths) {
             Ok(raw) => Self {
@@ -55,16 +102,7 @@ impl Settings {
             }
             normalized = normalize(&normalized);
         }
-        if let Some(before) = raw.bytes {
-            let suffix = if raw.path == dest {
-                ".bak"
-            } else {
-                ".legacy.bak"
-            };
-            notify_storage::write(&notify_storage::sibling(&dest, suffix)?, &before)?;
-        }
-        let encoded = serde_json::to_vec_pretty(&normalized).map_err(data_error)?;
-        notify_storage::write(&dest, &encoded)?;
+        publish_config(paths, raw, &normalized)?;
         Ok(Self {
             value: normalized,
             warning: None,
@@ -180,6 +218,41 @@ struct Raw {
     value: Value,
     path: PathBuf,
     bytes: Option<Vec<u8>>,
+}
+
+impl Raw {
+    fn revision(&self) -> String {
+        revision_of(self.bytes.as_deref())
+    }
+
+    fn snapshot(&self, env: &Environment) -> Snapshot {
+        Snapshot {
+            revision: self.revision(),
+            config: effective(&self.value, env),
+        }
+    }
+}
+
+fn revision_of(bytes: Option<&[u8]>) -> String {
+    bytes.map_or_else(
+        || "missing".to_owned(),
+        |bytes| format!("{:x}", Sha256::digest(bytes)),
+    )
+}
+
+fn publish_config(paths: &Paths, raw: Raw, normalized: &Value) -> io::Result<Vec<u8>> {
+    let dest = paths.settings();
+    if let Some(before) = raw.bytes {
+        let suffix = if raw.path == dest {
+            ".bak"
+        } else {
+            ".legacy.bak"
+        };
+        notify_storage::write(&notify_storage::sibling(&dest, suffix)?, &before)?;
+    }
+    let encoded = serde_json::to_vec_pretty(normalized).map_err(data_error)?;
+    notify_storage::write(&dest, &encoded)?;
+    Ok(encoded)
 }
 fn load_raw(paths: &Paths) -> io::Result<Raw> {
     let dest = paths.settings();

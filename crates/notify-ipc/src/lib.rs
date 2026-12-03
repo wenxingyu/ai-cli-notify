@@ -27,6 +27,7 @@ pub const COMMANDS: &[&str] = &[
     "TestNotification",
     "ReloadConfig",
     "Shutdown",
+    "TakeDesktopNotifications",
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

@@ -130,7 +130,7 @@ fn powershell(env: &Environment, script: &str) -> Command {
     command
 }
 
-fn desktop_titles(settings: &Settings, note: &Notification) -> (String, String) {
+pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (String, String) {
     let english = settings.value()["ui"]["language"]
         .as_str()
         .is_some_and(|lang| lang.to_ascii_lowercase().starts_with("en"));
@@ -207,14 +207,20 @@ fn desktop(
     {
         let _ = bridge;
         let mode = env.nonempty("DESKTOP_NOTIFY_MODE").unwrap_or_default();
-        if !mode.eq_ignore_ascii_case("balloon") {
+        let focus = windows::FocusRequest::from_settings(settings, env, note.cwd.as_deref());
+        if focus.is_none() && !mode.eq_ignore_ascii_case("balloon") {
             match windows::toast(app_id, &title, &body) {
                 Ok(()) => return Ok(()),
                 Err(Problem::Denied) => return Err(Problem::Denied),
                 Err(_) => (),
             }
         }
-        windows::balloon(&title, &body, timeout, note.kind)
+        let body = if let Some(focus) = &focus {
+            focus.hint(settings, &body)
+        } else {
+            body
+        };
+        windows::balloon(&title, &body, timeout, note.kind, focus)
     }
     #[cfg(not(windows))]
     {

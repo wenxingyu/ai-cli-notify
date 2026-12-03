@@ -40,7 +40,7 @@ macOS/Linux 使用 `/tmp/ai-reminder-<uid>/<profile-hash>.sock`。父目录由�
 ```
 
 ```json
-{"protocol_version":{"major":1,"minor":0},"request_id":"init-1","success":true,"error":null,"payload":{"version":{"major":1,"minor":0},"capabilities":["Notify","RegisterSession","UnregisterSession","WatchStatus","GetStatus","TestNotification","ReloadConfig","Shutdown"],"max_frame":1048576}}
+{"protocol_version":{"major":1,"minor":0},"request_id":"init-1","success":true,"error":null,"payload":{"version":{"major":1,"minor":0},"capabilities":["Notify","RegisterSession","UnregisterSession","WatchStatus","GetStatus","TestNotification","ReloadConfig","Shutdown","TakeDesktopNotifications"],"max_frame":1048576}}
 ```
 
 主版本或最低 minor 超过支持范围时返回 `VERSION_MISMATCH`。客户端按回应版本发送后续请求。错误结构为 `{"code":"UNKNOWN_COMMAND","message":"unknown daemon command","retryable":false}`。其他错误包括 `HANDSHAKE_REQUIRED`、`INVALID_REQUEST`、`CONFLICT`、`BACKPRESSURE`、`UNAVAILABLE` 和 `INTERNAL`。服务端关闭截断、超长和过期帧。可恢复错误使用原请求和原事件 ID 重发。协议未提供读取配置密钥、打开任意路径或执行命令的接口。
@@ -55,6 +55,7 @@ macOS/Linux 使用 `/tmp/ai-reminder-<uid>/<profile-hash>.sock`。父目录由�
 | `TestNotification` | 可带 `source`、`title`，通过本地通知配置投递并返回持久化回执。重试沿用 request ID。 |
 | `ReloadConfig` | 重读设置和 `.env`。配置损坏时保留最后一次有效快照。 |
 | `Shutdown` | 拒绝新任务并返回 `stopping`。等待正在投递的任务，尚未运行的已持久化任务由下次启动恢复。 |
+| `TakeDesktopNotifications` | `{"session_id":"…"}`，返回并取走该 GUI 租约的 `notices`，每条包含 `title` 与 `body`。 |
 
 P2 `hello`、`event.ingest` 及原 camelCase 信封继续可用，旧事件 ID 从归一化 Source Event 内容派生。
 
@@ -70,4 +71,6 @@ P2 `hello`、`event.ingest` 及原 camelCase 信封继续可用，旧事件 ID �
 
 每个 profile 管理一套 P3 原生后端，按租约合并来源，根目录来自服务自身的配置。冲突的静默期取较长值，对账间隔取较短值。`daemon.watchSources` 可配置常驻来源，例如 `"claude,gemini"` 或 `"all"`。后台租约默认 5 分钟。前台 `watch` 每 3 秒续约，12 秒未续则过期。CLI 在 Daemon 可用时切换为注册模式，服务退出后恢复本地 Watch。重启从配置恢复固定来源，前台客户端重新登记租约。Watch 发出的通知也进入持久化队列。配置重载仅在有效 Watch 参数变化时重配置后端。
 
-P0 的日志订阅、桌面配置 patch 和 Hook 管理 IPC 留待桌面阶段接入。现有本地 `config`、`hooks` 和日志命令继续有效。
+Daemon 协议暂未包括日志订阅、配置 patch 和 Hook 管理。现有本地 `config`、`hooks` 和日志命令继续有效。
+
+P6 增加 macOS 桌面通知租约。客户端用独立的 `RegisterSession` 请求，参数含 `native_desktop: true`。持有该租约的 GUI 用 `TakeDesktopNotifications` 和自身 `session_id` 拉取至多 32 条有界通知；无有效租约且队列无法接收时走平台系统通知。队列交接表示已交给桌面程序，系统提示是否合法仍取决于系统权限。配置和 Hook 命令在 Tauri 后端直接复用 Rust 模块。 [桌面集成](desktop-integration.md)

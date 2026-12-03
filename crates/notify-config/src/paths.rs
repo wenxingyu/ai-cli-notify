@@ -57,7 +57,10 @@ impl Paths {
         let here = cwd.join(".env");
         let data = data_dir.join(".env");
         let packaged = env.get("AI_CLI_COMPLETE_NOTIFY_PACKAGED") == Some("1")
-            || macos && exe.to_string_lossy().contains(".app/Contents/Resources/");
+            || macos
+                && [".app/Contents/Resources/", ".app/Contents/MacOS/"]
+                    .into_iter()
+                    .any(|segment| exe.to_string_lossy().contains(segment));
         let preferred = if macos && packaged {
             vec![data, here.clone(), beside]
         } else {

@@ -125,7 +125,16 @@ pub struct DeliveryRequest {
     pub force: bool,
     pub skip_dedupe: bool,
     pub native_bridge: bool,
+    pub desktop_sink: Option<DesktopSink>,
 }
+
+#[derive(Clone, Debug, serde::Deserialize, Serialize)]
+pub struct DesktopNotice {
+    pub title: String,
+    pub body: String,
+}
+
+pub type DesktopSink = Arc<dyn Fn(DesktopNotice) -> bool + Send + Sync>;
 
 struct Job(DeliveryRequest, mpsc::SyncSender<io::Result<Delivery>>);
 static DISPATCHER: OnceLock<Option<mpsc::SyncSender<Job>>> = OnceLock::new();
@@ -172,15 +181,7 @@ fn dispatcher() -> Option<mpsc::SyncSender<Job>> {
                 let job = recv.lock().expect("delivery receiver").recv();
                 let Ok(Job(request, reply)) = job else { break };
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    deliver_now(
-                        &request.settings,
-                        &request.environment,
-                        &request.state,
-                        &request.notification,
-                        request.force,
-                        request.skip_dedupe,
-                        request.native_bridge,
-                    )
+                    deliver_now(&request)
                 }))
                 .unwrap_or_else(|_| Err(io::Error::other("notification delivery failed")));
                 let _ = reply.send(outcome);
@@ -210,6 +211,7 @@ pub fn deliver(
         force,
         skip_dedupe,
         native_bridge,
+        desktop_sink: None,
     })?
     .wait()
 }
@@ -225,6 +227,7 @@ pub struct ChannelRequest<'a> {
     pub notification: &'a Notification,
     pub native_bridge: bool,
     pub enrichment: Option<&'a notify_summary::SummaryResult>,
+    pub desktop_sink: Option<&'a DesktopSink>,
 }
 
 struct Builtin(&'static str, bool);
@@ -236,8 +239,17 @@ impl ChannelAdapter for Builtin {
             notification,
             native_bridge,
             enrichment,
+            desktop_sink,
         } = *request;
         if self.1 {
+            if self.0 == "desktop" {
+                if let Some(sink) = desktop_sink {
+                    let (title, body) = platform::desktop_titles(settings, notification);
+                    if sink(DesktopNotice { title, body }) {
+                        return Outcome::from("desktop", Stage::Sent, Ok(()));
+                    }
+                }
+            }
             return platform::send(self.0, settings, environment, notification, native_bridge);
         }
         let rendered = Rendered::new(notification, enrichment);
@@ -248,15 +260,19 @@ impl ChannelAdapter for Builtin {
     }
 }
 
-fn deliver_now(
-    settings: &Settings,
-    env: &Environment,
-    state: &Store,
-    note: &Notification,
-    force: bool,
-    skip_dedupe: bool,
-    native_bridge: bool,
-) -> io::Result<Delivery> {
+fn deliver_now(request: &DeliveryRequest) -> io::Result<Delivery> {
+    let DeliveryRequest {
+        settings,
+        environment: env,
+        state,
+        notification: note,
+        force,
+        skip_dedupe,
+        native_bridge,
+        desktop_sink,
+    } = request;
+    let (force, skip_dedupe, native_bridge) = (*force, *skip_dedupe, *native_bridge);
+    let desktop_sink = desktop_sink.as_ref();
     let policy = Policy {
         enabled: settings.source_enabled(&note.source),
         watch_only: settings.watch_only(),
@@ -302,6 +318,7 @@ fn deliver_now(
             notification: note,
             native_bridge,
             enrichment: None,
+            desktop_sink,
         };
         let mut started = Vec::new();
         for channel in enabled

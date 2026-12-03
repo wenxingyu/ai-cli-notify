@@ -1,3 +1,4 @@
+mod desktop;
 mod launch;
 mod outbox;
 mod private;
@@ -245,7 +246,7 @@ fn preserve_hook(profile: &Profile, job: &Job, locally: bool) -> io::Result<Hook
     };
     let id = &job.event.event_id;
     let processed = if locally {
-        outbox.process(&db, id, profile)?
+        outbox.process(&db, id, profile, None)?
     } else {
         None
     };
@@ -254,7 +255,11 @@ fn preserve_hook(profile: &Profile, job: &Job, locally: bool) -> io::Result<Hook
     ))
 }
 
-fn deliver(profile: &Profile, job: &Job, native_bridge: bool) -> io::Result<Value> {
+fn deliver(
+    profile: &Profile,
+    job: &Job,
+    desktop_sink: Option<notify_channels::DesktopSink>,
+) -> io::Result<Value> {
     let Some(note) = Session::default().apply(&job.event) else {
         return Ok(json!({"skipped":true,"reason":"no actionable event"}));
     };
@@ -264,16 +269,19 @@ fn deliver(profile: &Profile, job: &Job, native_bridge: bool) -> io::Result<Valu
     {
         return Ok(json!({"skipped":true,"reason":"confirmation notifications disabled"}));
     }
-    let report = notify_channels::deliver(
-        &profile.settings,
-        &profile.env,
-        &Store::new(profile.paths.state()),
-        &note,
-        job.force,
-        job.skip_dedupe,
-        native_bridge,
-    )?;
-    if note.origin == Origin::Watch {
+    let watch_source = (note.origin == Origin::Watch).then(|| note.source.clone());
+    let report = notify_channels::submit(notify_channels::DeliveryRequest {
+        settings: profile.settings.clone(),
+        environment: profile.env.clone(),
+        state: Store::new(profile.paths.state()),
+        notification: note,
+        force: job.force,
+        skip_dedupe: job.skip_dedupe,
+        native_bridge: false,
+        desktop_sink,
+    })?
+    .wait()?;
+    if let Some(source) = watch_source {
         let logger = watch::Logger {
             profile,
             quiet: true,
@@ -288,7 +296,7 @@ fn deliver(profile: &Profile, job: &Job, native_bridge: bool) -> io::Result<Valu
             },
             |reason| format!("skipped: {reason}"),
         );
-        logger.line(&format!("[watch][{}] {message}", note.source));
+        logger.line(&format!("[watch][{source}] {message}"));
     }
     let mut status = serde_json::to_value(report).map_err(io::Error::other)?;
     if let Some(fields) = status.as_object_mut() {
