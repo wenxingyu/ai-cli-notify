@@ -324,6 +324,10 @@ input[type="checkbox"]:checked {
   margin: 0 auto;
 }
 
+.content-banner + .content-inner {
+  margin-top: 20px;
+}
+
 .panel-shell {
   position: relative;
   margin-bottom: 18px;

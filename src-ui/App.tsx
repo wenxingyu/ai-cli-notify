@@ -348,7 +348,7 @@ export default function App() {
       <main id="main-content" tabIndex={-1} key={activePanel} className="content-shell scroll-smooth">
         {activePanel !== 'guide' && showEnvBanner && envStatus && (
           <div
-            className={`mx-4 mt-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
+            className={`content-banner mx-4 mt-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
               envStatus.status === 'loaded'
                 ? 'border-emerald-500/30 bg-emerald-500/10'
                 : 'border-yellow-500/30 bg-yellow-500/10'
@@ -400,7 +400,7 @@ export default function App() {
           </div>
         )}
         {activePanel !== 'guide' && showHooksBanner && (
-          <div className="mx-4 mt-4 flex items-start gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm">
+          <div className="content-banner mx-4 mt-4 flex items-start gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm">
             <span className="mt-0.5 text-yellow-400">⚠</span>
             <span className="flex-1 text-yellow-200/90">
               {(config.ui.language || 'zh-CN').toLowerCase().startsWith('en')
@@ -415,7 +415,7 @@ export default function App() {
           </div>
         )}
         {saveError && (
-          <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-500/30 p-3 text-sm">
+          <div role="alert" className="content-banner mx-4 mt-4 rounded-xl border border-rose-500/30 p-3 text-sm">
             {saveError}
             <button className="ml-3 underline" onClick={() => void flush()}>
               {config.ui.language === 'en' ? 'Retry' : '重试'}
