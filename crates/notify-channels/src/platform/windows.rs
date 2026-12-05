@@ -1,42 +1,35 @@
-use super::{toast_xml, Problem};
-use ::windows::{
-    core::HSTRING,
-    Data::Xml::Dom::XmlDocument,
-    Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
-    UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager},
-};
+use super::{encoded_powershell_script, DesktopCard, Problem};
+use base64::Engine;
 use notify_config::{Environment, Settings};
-use notify_types::NotificationKind;
 use std::{
-    path::Path,
+    io::{self, Read, Write},
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::{Path, PathBuf},
     ptr::{null, null_mut},
     sync::{
         atomic::{AtomicU32, Ordering},
-        OnceLock,
+        mpsc,
     },
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{CloseHandle, SetHandleInformation, HANDLE_FLAG_INHERIT, HWND, LPARAM},
     Media::Multimedia::mciSendStringW,
     System::{
-        LibraryLoader::GetModuleHandleW,
         Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD},
-        Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
+        Threading::{
+            CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
+            OpenProcess, QueryFullProcessImageNameW, TerminateProcess, UpdateProcThreadAttribute,
+            CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            STARTF_USESTDHANDLES, STARTUPINFOEXW,
+        },
     },
-    UI::{
-        Shell::{
-            Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIIF_ERROR, NIIF_INFO,
-            NIIF_NOSOUND, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIN_BALLOONUSERCLICK,
-            NOTIFYICONDATAW,
-        },
-        WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows,
-            GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-            LoadIconW, PeekMessageW, RegisterClassW, SetForegroundWindow, SetWindowLongPtrW,
-            ShowWindowAsync, GWLP_USERDATA, IDI_INFORMATION, MSG, PM_REMOVE, SW_MAXIMIZE,
-            SW_RESTORE, WM_APP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
-        },
+    UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
     },
 };
 
@@ -44,170 +37,146 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
-pub(super) fn toast(app: &str, title: &str, body: &str) -> Result<(), Problem> {
-    // Each delivery worker owns its COM apartment for the duration of this call.
-    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|_| Problem::Unavailable)?;
-    struct RoApartment;
-    impl Drop for RoApartment {
-        fn drop(&mut self) {
-            unsafe { RoUninitialize() };
-        }
-    }
-    let _apartment = RoApartment;
-    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app))
-        .map_err(|_| Problem::Unavailable)?;
-    match notifier.Setting() {
-        Ok(NotificationSetting::Enabled) => (),
-        Ok(
-            NotificationSetting::DisabledForApplication
-            | NotificationSetting::DisabledForUser
-            | NotificationSetting::DisabledByGroupPolicy,
-        ) => return Err(Problem::Denied),
-        _ => return Err(Problem::Unavailable),
-    }
-    let xml = XmlDocument::new().map_err(|_| Problem::Unavailable)?;
-    xml.LoadXml(&HSTRING::from(toast_xml(title, body)))
-        .map_err(|_| Problem::Failed)?;
-    let toast = ToastNotification::CreateToastNotification(&xml).map_err(|_| Problem::Failed)?;
-    notifier.Show(&toast).map_err(|_| Problem::Failed)
-}
-
-pub(super) fn balloon(
-    title: &str,
-    body: &str,
-    timeout: Duration,
-    kind: NotificationKind,
+pub(super) fn persistent_popup(
+    card: &DesktopCard,
+    source: &str,
+    dark: bool,
     focus: Option<FocusRequest>,
 ) -> Result<(), Problem> {
-    let class = if focus.is_some() {
-        focus_class()?
-    } else {
-        wide("STATIC")
+    let target = focus.and_then(|focus| {
+        let window = focus.target()?;
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(window, &mut pid) };
+        Some(serde_json::json!({"handle": window as isize, "pid": pid, "maximize": focus.maximize}))
+    });
+    let button = match (target.is_some(), card.english) {
+        (true, true) => "Return to workspace",
+        (true, false) => "返回工作区",
+        (false, true) => "Dismiss",
+        (false, false) => "知道了",
     };
-    let instance = if focus.is_some() {
-        unsafe { GetModuleHandleW(null()) }
-    } else {
-        null_mut()
+    let claude = source == "claude";
+    let payload = serde_json::json!({
+        "title": card.title(),
+        "card": card,
+        "button": button,
+        "dark": dark,
+        "target": target,
+        "layout": include_str!("persistent-popup.xaml"),
+        "claudeLogo": claude.then(|| include_str!("../../../../src-ui/assets/sources/claude-color.svg")),
+        "appLogo": (!claude).then(|| base64::engine::general_purpose::STANDARD.encode(
+            include_bytes!("../../../../src-tauri/icons/32x32.png")
+        ))
+    });
+    let (child_input, mut input) = io::pipe().map_err(|_| Problem::Unavailable)?;
+    let (mut ready, child_output) = io::pipe().map_err(|_| Problem::Unavailable)?;
+    let stderr = std::fs::OpenOptions::new()
+        .write(true)
+        .open("NUL")
+        .map_err(|_| Problem::Unavailable)?;
+    let child = spawn_popup(&child_input, &child_output, &stderr)?;
+    drop((child_input, child_output, stderr));
+    let (send, receive) = mpsc::sync_channel(1);
+    // The popup outlives a standalone Hook command. Only its startup is part of delivery.
+    let worker = std::thread::Builder::new().spawn(move || {
+        let written = input.write_all(payload.to_string().as_bytes()).is_ok();
+        drop(input);
+        let mut status = [0];
+        let shown = written && ready.read_exact(&mut status).is_ok() && status == *b"1";
+        let _ = send.send(shown);
+    });
+    let result = match worker {
+        // A cold WPF startup can take more than ten seconds on a busy host.
+        Ok(_) => match receive.recv_timeout(Duration::from_secs(20)) {
+            Ok(true) => return Ok(()),
+            Err(mpsc::RecvTimeoutError::Timeout) => Problem::Timeout,
+            _ => Problem::Failed,
+        },
+        Err(_) => Problem::Failed,
     };
-    let window = unsafe {
-        CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            class.as_ptr(),
-            null(),
-            WS_POPUP,
-            0,
-            0,
-            0,
-            0,
-            null_mut(),
-            null_mut(),
-            instance,
-            null(),
-        )
-    };
-    if window.is_null() {
+    unsafe { TerminateProcess(child.as_raw_handle(), 1) };
+    Err(result)
+}
+
+fn spawn_popup(
+    input: &io::PipeReader,
+    output: &io::PipeWriter,
+    stderr: &std::fs::File,
+) -> Result<OwnedHandle, Problem> {
+    let system_root = std::env::var_os("SystemRoot").ok_or(Problem::Unavailable)?;
+    let powershell =
+        PathBuf::from(system_root).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let application: Vec<_> = powershell
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    let script = encoded_powershell_script(include_str!("persistent-popup.ps1"));
+    let mut command = wide(&format!(
+        "powershell.exe -NoProfile -NonInteractive -STA -EncodedCommand {script}"
+    ));
+
+    // Inherit only the helper's own pipes. Inheriting the Hook's stdout pipe would
+    // keep the caller waiting for EOF until someone closes the popup.
+    let handles = [
+        input.as_raw_handle(),
+        output.as_raw_handle(),
+        stderr.as_raw_handle(),
+    ];
+    for handle in handles {
+        if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) } == 0 {
+            return Err(Problem::Unavailable);
+        }
+    }
+    let mut bytes = 0;
+    unsafe { InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut bytes) };
+    if bytes == 0 {
         return Err(Problem::Unavailable);
     }
-    let clicked = std::cell::Cell::new(false);
-    if focus.is_some() {
-        unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, std::ptr::from_ref(&clicked) as isize) };
+    let mut storage = vec![0_usize; bytes.div_ceil(std::mem::size_of::<usize>())];
+    let list = storage.as_mut_ptr().cast();
+    if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut bytes) } == 0 {
+        return Err(Problem::Unavailable);
     }
-    let mut data = NOTIFYICONDATAW {
-        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-        hWnd: window,
-        uID: 1,
-        uFlags: NIF_ICON | if focus.is_some() { NIF_MESSAGE } else { 0 },
-        uCallbackMessage: BALLOON_EVENT,
-        hIcon: unsafe { LoadIconW(null_mut(), IDI_INFORMATION) },
-        ..Default::default()
-    };
-    let added = unsafe { Shell_NotifyIconW(NIM_ADD, &data) != 0 };
-    let mut shown = false;
-    if added {
-        data.uFlags = NIF_INFO;
-        data.dwInfoFlags = NIIF_NOSOUND
-            | match kind {
-                NotificationKind::Error => NIIF_ERROR,
-                NotificationKind::Confirm => NIIF_WARNING,
-                NotificationKind::Complete => NIIF_INFO,
-            };
-        utf16_copy(&mut data.szInfoTitle, title);
-        utf16_copy(
-            &mut data.szInfo,
-            if body.is_empty() {
-                "AI CLI Notify"
-            } else {
-                body
-            },
+    let mut startup = STARTUPINFOEXW::default();
+    startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = handles[0];
+    startup.StartupInfo.hStdOutput = handles[1];
+    startup.StartupInfo.hStdError = handles[2];
+    startup.lpAttributeList = list;
+    let mut process = PROCESS_INFORMATION::default();
+    let started = unsafe {
+        let updated = UpdateProcThreadAttribute(
+            list,
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+            handles.as_ptr().cast(),
+            std::mem::size_of_val(&handles),
+            null_mut(),
+            null(),
         );
-        shown = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 };
-        if shown {
-            if focus.is_some() {
-                let until = Instant::now() + timeout;
-                let mut message = MSG::default();
-                while !clicked.get() && Instant::now() < until {
-                    while unsafe { PeekMessageW(&mut message, window, 0, 0, PM_REMOVE) } != 0 {
-                        unsafe { DispatchMessageW(&message) };
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            } else {
-                std::thread::sleep(timeout);
-            }
-        }
-        unsafe {
-            Shell_NotifyIconW(NIM_DELETE, &data);
-        }
+        let started = updated != 0
+            && CreateProcessW(
+                application.as_ptr(),
+                command.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                null(),
+                null(),
+                &startup.StartupInfo,
+                &mut process,
+            ) != 0;
+        DeleteProcThreadAttributeList(list);
+        started
+    };
+    if !started {
+        return Err(Problem::Unavailable);
     }
-    unsafe {
-        DestroyWindow(window);
-    }
-    if let Some(focus) = focus.filter(|_| clicked.get()) {
-        focus.activate();
-    }
-    if shown {
-        Ok(())
-    } else {
-        Err(Problem::Unavailable)
-    }
-}
-
-const BALLOON_EVENT: u32 = WM_APP + 17;
-
-fn focus_class() -> Result<Vec<u16>, Problem> {
-    static CLASS: OnceLock<Option<Vec<u16>>> = OnceLock::new();
-    CLASS
-        .get_or_init(|| {
-            let name = wide("AiReminderBalloonClick");
-            let class = WNDCLASSW {
-                hInstance: unsafe { GetModuleHandleW(null()) },
-                lpszClassName: name.as_ptr(),
-                lpfnWndProc: Some(balloon_message),
-                ..WNDCLASSW::default()
-            };
-            (unsafe { RegisterClassW(&class) } != 0).then_some(name)
-        })
-        .clone()
-        .ok_or(Problem::Unavailable)
-}
-
-unsafe extern "system" fn balloon_message(
-    window: HWND,
-    message: u32,
-    w: WPARAM,
-    l: LPARAM,
-) -> LRESULT {
-    if message == BALLOON_EVENT && l as u32 == NIN_BALLOONUSERCLICK {
-        let pointer =
-            unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const std::cell::Cell<bool>;
-        // The owner thread sets the pointer after creation, pumps messages, and destroys
-        // the window before the stack cell expires. Only that thread runs this callback.
-        if let Some(clicked) = unsafe { pointer.as_ref() } {
-            clicked.set(true);
-        }
-        return 0;
-    }
-    unsafe { DefWindowProcW(window, message, w, l) }
+    unsafe { CloseHandle(process.hThread) };
+    Ok(unsafe { OwnedHandle::from_raw_handle(process.hProcess) })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -260,25 +229,6 @@ impl FocusRequest {
         })
     }
 
-    pub fn hint(&self, config: &Settings, body: &str) -> String {
-        let en = config.value()["ui"]["language"]
-            .as_str()
-            .is_some_and(|language| language.starts_with("en"));
-        let hint = match (self.auto, self.preferred, en) {
-            (true, _, true) => "Return to workspace",
-            (true, _, false) => "点击返回工作界面",
-            (_, Family::Editor, true) => "Return to VS Code",
-            (_, Family::Editor, false) => "点击返回 VS Code",
-            (_, Family::Terminal, true) => "Return to terminal",
-            (_, Family::Terminal, false) => "点击返回命令行",
-        };
-        if body.is_empty() {
-            hint.into()
-        } else {
-            format!("{body}\n{hint}")
-        }
-    }
-
     fn score(&self, family: Family, title: &str) -> u8 {
         let exact = !self.folder.is_empty()
             && title
@@ -294,7 +244,7 @@ impl FocusRequest {
         }
     }
 
-    fn activate(&self) {
+    fn target(&self) -> Option<HWND> {
         let mut found = Candidate {
             request: self,
             result: None,
@@ -305,16 +255,7 @@ impl FocusRequest {
                 std::ptr::from_mut(&mut found) as isize,
             )
         };
-        if let Some((window, _)) = found.result {
-            unsafe {
-                if self.maximize {
-                    ShowWindowAsync(window, SW_MAXIMIZE);
-                } else if IsIconic(window) != 0 {
-                    ShowWindowAsync(window, SW_RESTORE);
-                }
-                SetForegroundWindow(window);
-            }
-        }
+        found.result.map(|(window, _)| window)
     }
 }
 
@@ -373,18 +314,6 @@ fn family(pid: u32) -> Option<Family> {
         | "mintty.exe"
         | "conemu64.exe" => Some(Family::Terminal),
         _ => None,
-    }
-}
-
-fn utf16_copy(dest: &mut [u16], text: &str) {
-    let mut offset = 0;
-    for ch in text.chars().filter(|ch| *ch != '\0') {
-        let count = ch.len_utf16();
-        if offset + count >= dest.len() {
-            break;
-        }
-        ch.encode_utf16(&mut dest[offset..offset + count]);
-        offset += count;
     }
 }
 

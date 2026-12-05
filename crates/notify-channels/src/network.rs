@@ -1,4 +1,4 @@
-use super::{Outcome, Rendered, Stage};
+use super::{truncate, Outcome, Rendered, Stage};
 use notify_config::{bool_text, number, string, Environment, Settings};
 use notify_types::{Notification, NotificationKind};
 use regex::Regex;
@@ -444,22 +444,6 @@ fn telegram_send(
             }
             error
         })
-}
-
-pub(super) fn truncate(text: &str, limit: usize, suffix: &str) -> String {
-    if text.encode_utf16().count() <= limit {
-        return text.to_owned();
-    }
-    let keep = limit.saturating_sub(suffix.encode_utf16().count());
-    let mut size = 0;
-    let kept: String = text
-        .chars()
-        .take_while(|ch| {
-            size += ch.len_utf16();
-            size <= keep
-        })
-        .collect();
-    format!("{kept}{suffix}")
 }
 
 fn escape_html(value: &str) -> String {

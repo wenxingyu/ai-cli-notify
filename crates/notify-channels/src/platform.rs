@@ -1,10 +1,12 @@
-use super::{Outcome, Stage};
+use super::{truncate, Outcome, Stage};
 use notify_config::{number, string, truthy, Environment, Settings};
 use notify_core::format_duration;
-use notify_types::{Notification, NotificationKind};
+use notify_types::{Notification, NotificationKind, Origin};
+use regex::{Captures, Regex};
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -102,7 +104,6 @@ fn ps_literal(value: &str) -> String {
 }
 
 fn powershell(env: &Environment, script: &str) -> Command {
-    use base64::Engine;
     let program = if wsl(env) {
         let installed =
             PathBuf::from("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe");
@@ -114,12 +115,7 @@ fn powershell(env: &Environment, script: &str) -> Command {
     } else {
         PathBuf::from("powershell.exe")
     };
-    let encoded = base64::engine::general_purpose::STANDARD.encode(
-        script
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    );
+    let encoded = encoded_powershell_script(script);
     let mut command = Command::new(program);
     command.args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded]);
     #[cfg(windows)]
@@ -130,10 +126,30 @@ fn powershell(env: &Environment, script: &str) -> Command {
     command
 }
 
-pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (String, String) {
-    let english = settings.value()["ui"]["language"]
+fn encoded_powershell_script(script: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(
+        script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn desktop_english(settings: &Settings) -> bool {
+    settings.value()["ui"]["language"]
         .as_str()
-        .is_some_and(|lang| lang.to_ascii_lowercase().starts_with("en"));
+        .is_some_and(|lang| lang.to_ascii_lowercase().starts_with("en"))
+}
+
+fn is_claude_completion(note: &Notification) -> bool {
+    note.kind == NotificationKind::Complete
+        && note.source == "claude"
+        && matches!(note.origin, Origin::Hook | Origin::Watch)
+}
+
+pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (String, String) {
+    let english = desktop_english(settings);
     match note.kind {
         NotificationKind::Confirm => {
             if english {
@@ -169,6 +185,10 @@ pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (Strin
             };
             (note.task.title.clone(), body)
         }
+        NotificationKind::Complete if is_claude_completion(note) => {
+            let completion = DesktopCard::new(note, english);
+            (completion.title(), completion.body())
+        }
         NotificationKind::Complete => {
             let duration = note
                 .task
@@ -186,44 +206,185 @@ pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (Strin
     }
 }
 
+#[derive(serde::Serialize)]
+struct DesktopCard {
+    heading: String,
+    context: String,
+    result: String,
+    prompt: String,
+    duration: String,
+    english: bool,
+}
+
+impl DesktopCard {
+    fn new(note: &Notification, english: bool) -> Self {
+        let (heading, project) = if is_claude_completion(note) && note.task.title == "Claude 完成"
+        {
+            let status = if english {
+                "Claude completed"
+            } else {
+                "Claude 已完成"
+            };
+            let project = note
+                .cwd
+                .as_deref()
+                .and_then(Path::file_name)
+                .map(|name| completion_preview(&name.to_string_lossy(), 40))
+                .unwrap_or_default();
+            (status.into(), project)
+        } else {
+            (note.task.title.clone(), String::new())
+        };
+        Self {
+            heading,
+            context: project,
+            result: completion_preview(&plain_reply(&note.task.output), 120),
+            prompt: completion_preview(&note.task.user_text, 65),
+            duration: note
+                .task
+                .duration_ms
+                .map(format_duration)
+                .unwrap_or_default(),
+            english,
+        }
+    }
+
+    #[cfg(windows)]
+    fn for_windows(note: &Notification, settings: &Settings) -> Self {
+        let mut card = Self::new(note, desktop_english(settings));
+        let source = super::source_name(&note.source);
+        let project = note
+            .cwd
+            .as_deref()
+            .filter(|_| note.origin != Origin::Cli)
+            .and_then(Path::file_name)
+            .map(|name| completion_preview(&name.to_string_lossy(), 40));
+        card.context = match project {
+            Some(project) => format!("{source} · {project}"),
+            None => source.into(),
+        };
+        match note.kind {
+            NotificationKind::Confirm => {
+                let (title, body) = desktop_titles(settings, note);
+                card.heading = title;
+                if card.result.is_empty() {
+                    card.result = body;
+                }
+            }
+            NotificationKind::Error => {
+                if card.result.is_empty() {
+                    card.result = desktop_titles(settings, note).1;
+                }
+                card.heading = if card.english {
+                    "Task failed"
+                } else {
+                    "任务失败"
+                }
+                .into();
+                if card.prompt.is_empty() {
+                    card.prompt = completion_preview(&note.task.title, 65);
+                }
+            }
+            NotificationKind::Complete if card.heading.trim().is_empty() => {
+                card.heading = if card.english {
+                    "Task completed"
+                } else {
+                    "任务已完成"
+                }
+                .into();
+            }
+            NotificationKind::Complete => (),
+        }
+        card
+    }
+
+    fn title(&self) -> String {
+        if self.context.is_empty() {
+            self.heading.clone()
+        } else {
+            format!("{} · {}", self.heading, self.context)
+        }
+    }
+
+    fn body(&self) -> String {
+        let (result, task, duration) = if self.english {
+            ("Result: ", "Task: ", "Duration: ")
+        } else {
+            ("结果：", "任务：", "耗时：")
+        };
+        [
+            (result, &self.result),
+            (task, &self.prompt),
+            (duration, &self.duration),
+        ]
+        .into_iter()
+        .filter(|(_, text)| !text.is_empty())
+        .map(|(label, text)| format!("{label}{text}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+    }
+}
+
+fn plain_reply(value: &str) -> std::borrow::Cow<'_, str> {
+    static MARKUP: OnceLock<Regex> = OnceLock::new();
+    MARKUP
+        .get_or_init(|| {
+            Regex::new(concat!(
+                r"(?m)^[ \t]{0,3}(?:#{1,6}[ \t]+|[-*+>][ \t]+|\x60{3,}[^\n]*)",
+                r"|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\x60([^\x60\n]+)\x60",
+                r"|!?\[([^\]\n]+)\]\([^\)\n]+\)",
+            ))
+            .expect("static desktop preview pattern")
+        })
+        .replace_all(value, |capture: &Captures<'_>| {
+            capture
+                .iter()
+                .skip(1)
+                .flatten()
+                .next()
+                .map_or("", |m| m.as_str())
+                .to_owned()
+        })
+}
+
+fn completion_preview(value: &str, limit: usize) -> String {
+    let line: String = value
+        .split(|ch: char| ch.is_whitespace() || ch.is_control())
+        .filter(|word| !word.is_empty())
+        .enumerate()
+        .flat_map(|(index, word)| (index != 0).then_some(' ').into_iter().chain(word.chars()))
+        .take(limit + 1)
+        .collect();
+    truncate(&line, limit, "…")
+}
+
 fn desktop(
     settings: &Settings,
     env: &Environment,
     note: &Notification,
     bridge: bool,
 ) -> Result<(), Problem> {
-    let (title, body) = desktop_titles(settings, note);
-    let cfg = &settings.value()["channels"]["desktop"];
-    let timeout = Duration::from_millis(
-        number(&cfg["balloonMs"])
-            .unwrap_or(3000.0)
-            .clamp(500.0, 12000.0) as u64,
-    );
-    let app_id = env
-        .nonempty("DESKTOP_APP_USER_MODEL_ID")
-        .or_else(|| string(&cfg["appUserModelId"]))
-        .unwrap_or("AI.CLI.Notify");
     #[cfg(windows)]
     {
         let _ = bridge;
-        let mode = env.nonempty("DESKTOP_NOTIFY_MODE").unwrap_or_default();
+        let card = DesktopCard::for_windows(note, settings);
         let focus = windows::FocusRequest::from_settings(settings, env, note.cwd.as_deref());
-        if focus.is_none() && !mode.eq_ignore_ascii_case("balloon") {
-            match windows::toast(app_id, &title, &body) {
-                Ok(()) => return Ok(()),
-                Err(Problem::Denied) => return Err(Problem::Denied),
-                Err(_) => (),
-            }
-        }
-        let body = if let Some(focus) = &focus {
-            focus.hint(settings, &body)
-        } else {
-            body
+        let dark = match settings.value()["ui"]["theme"].as_str() {
+            Some("dark") => true,
+            Some("light") => false,
+            _ => windows::dark_theme(),
         };
-        windows::balloon(&title, &body, timeout, note.kind, focus)
+        windows::persistent_popup(&card, &note.source, dark, focus)
     }
     #[cfg(not(windows))]
     {
+        let cfg = &settings.value()["channels"]["desktop"];
+        let timeout = Duration::from_millis(
+            number(&cfg["balloonMs"])
+                .unwrap_or(3000.0)
+                .clamp(500.0, 12000.0) as u64,
+        );
+        let (title, body) = desktop_titles(settings, note);
         if cfg!(target_os = "macos") {
             if bridge && env.get("AI_CLI_COMPLETE_NOTIFY_DESKTOP_STDOUT") == Some("1") {
                 println!(
@@ -238,7 +399,11 @@ fn desktop(
         }
         if wsl(env) {
             let xml = ps_literal(&toast_xml(&title, &body));
-            let app = ps_literal(app_id);
+            let app = ps_literal(
+                env.nonempty("DESKTOP_APP_USER_MODEL_ID")
+                    .or_else(|| string(&cfg["appUserModelId"]))
+                    .unwrap_or("AI.CLI.Notify"),
+            );
             let script = format!(
                 r#"
 $ErrorActionPreference = 'Stop'
@@ -277,6 +442,7 @@ $notifier.Show($toast)
     }
 }
 
+#[cfg(any(not(windows), test))]
 fn toast_xml(title: &str, body: &str) -> String {
     fn escape(text: &str) -> String {
         text.chars()
@@ -451,5 +617,60 @@ mod tests {
         assert!(xml.contains("message  &lt;ready&gt;"));
         assert!(!xml.contains('\0'));
         assert!(xml.contains("silent=\"true\""));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_card_preserves_content_for_cli_and_non_claude_events() {
+        use notify_types::Task;
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let env = Environment::default();
+        let paths = notify_config::Paths::resolve(
+            root.into(),
+            root.join("ai-reminder.exe"),
+            root.into(),
+            &env,
+            false,
+        );
+        let settings = Settings::save_patch(
+            &paths,
+            &env,
+            Some(serde_json::json!({"ui": {"language": "en"}})),
+        )
+        .unwrap();
+        let mut note = Notification {
+            event_id: "test".into(),
+            source: "codex".into(),
+            session_id: "desktop-test".into(),
+            turn_id: None,
+            cwd: Some(PathBuf::from("project")),
+            origin: Origin::Cli,
+            timestamp: 0,
+            kind: NotificationKind::Complete,
+            task: Task {
+                title: "Test the delivery channel".into(),
+                duration_ms: Some(600_000),
+                ..Task::default()
+            },
+        };
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "Test the delivery channel");
+        assert_eq!(card.context, "Codex");
+        assert_eq!(card.duration, "10m 0s");
+
+        note.origin = Origin::Watch;
+        note.kind = NotificationKind::Error;
+        note.task.output = "**Something went wrong**".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "Task failed");
+        assert_eq!(card.context, "Codex · project");
+        assert_eq!(card.result, "Something went wrong");
+
+        note.kind = NotificationKind::Confirm;
+        note.task.output = "Apply the change?".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "Confirmation needed");
+        assert_eq!(card.result, "Apply the change?");
     }
 }

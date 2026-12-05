@@ -7,6 +7,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
+    sync::{mpsc, Arc},
     time::{Duration, Instant},
 };
 
@@ -133,6 +134,62 @@ impl Mock {
 
 fn answer(mut socket: TcpStream, status: &str, extra_headers: &str, body: &str) {
     write!(socket,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{extra_headers}Connection: close\r\n\r\n{body}", body.len()).unwrap();
+}
+
+#[test]
+fn claude_hook_desktop_notice_shows_project_result_and_task() {
+    let mut harness = Harness::new(json!({
+        "ui":{"language":"zh-CN"}, "channels":{"desktop":{"enabled":true}}
+    }));
+    let note = &mut harness.request.notification;
+    note.origin = Origin::Hook;
+    note.cwd = Some(harness._home.path().join("demo-project"));
+    note.task.title = "Claude 完成".into();
+    note.task.output = "\n**已修复登录超时。**\r\n\n- 相关测试已通过，见 `login.rs`。".into();
+    note.task.user_text = "修复登录超时".into();
+    note.task.duration_ms = None;
+    let (send, recv) = mpsc::channel();
+    harness.request.desktop_sink = Some(Arc::new(move |notice| send.send(notice).is_ok()));
+
+    let result = submit(harness.request).unwrap().wait().unwrap();
+    assert!(result
+        .results
+        .iter()
+        .any(|item| item.channel == "desktop" && item.ok));
+    let notice = recv.try_recv().unwrap();
+    assert_eq!(notice.title, "Claude 已完成 · demo-project");
+    assert_eq!(
+        notice.body,
+        "结果：已修复登录超时。 相关测试已通过，见 login.rs。\n任务：修复登录超时"
+    );
+}
+
+#[test]
+fn claude_watch_desktop_notice_bounds_unicode_and_omits_missing_context() {
+    let mut harness = Harness::new(json!({
+        "ui":{"language":"en"}, "channels":{"desktop":{"enabled":true}}
+    }));
+    let note = &mut harness.request.notification;
+    note.origin = Origin::Watch;
+    note.cwd = None;
+    note.task.title = "Claude 完成".into();
+    note.task.output = "🚀 ".repeat(120);
+    note.task.user_text = " \r\n\t\0".into();
+    let (send, recv) = mpsc::channel();
+    harness.request.desktop_sink = Some(Arc::new(move |notice| send.send(notice).is_ok()));
+
+    let result = submit(harness.request).unwrap().wait().unwrap();
+    assert!(result
+        .results
+        .iter()
+        .any(|item| item.channel == "desktop" && item.ok));
+    let notice = recv.try_recv().unwrap();
+    assert_eq!(notice.title, "Claude completed");
+    let (result, duration) = notice.body.split_once('\n').unwrap();
+    let preview = result.strip_prefix("Result: ").unwrap();
+    assert!(preview.starts_with("🚀 🚀") && preview.ends_with('…'));
+    assert!(preview.encode_utf16().count() <= 120);
+    assert_eq!(duration, "Duration: 1s");
 }
 
 #[test]

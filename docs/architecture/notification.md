@@ -13,7 +13,11 @@ CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的
 | Claim | 任一结果已送或对端结果未知时记入去重窗口。由此避免一次部分成功后的整批重发。明确的全失败释放 Claim。 |
 | Summary | 两个 worker 和 8 位队列。默认摘要预算为 0 ms，渠道使用可立即取得的摘要或原文。正数 `summary.deliveryBudgetMs` 显式恢复网络渠道的有限等待，桌面和声音仍立即启动。 |
 
-平台侧使用 Windows WinRT Toast 与原生 Shell Balloon、macOS 系统通知或打包宿主桥、Linux Freedesktop 通知及 WSL 的 Windows interop。Windows Toast 依赖通知设置和应用注册。平台接受不代表用户已看到横幅。详细验证和部署边界见 [P4 验收报告](../migration/P4-acceptance-report.md)。
+平台侧采用 Windows 桌面卡片、macOS 系统通知或打包宿主桥、Linux Freedesktop 通知及 WSL 的 Windows interop。
+
+Claude Code 的 Hook 和 Watch 完成事件会在桌面通知里显示本轮回复预览，并在有数据时附上任务原文预览和耗时。默认标题会附上项目目录名。预览直接使用会话内容，合并换行并限制长度，以适配系统横幅。
+
+Windows 上各来源的完成、失败、待确认和测试提醒统一使用桌面卡片。卡片在有数据时分行显示来源、项目、结果、任务和耗时。卡片跟随应用或系统主题，用户可以点击「知道了」或关闭按钮收起。启用点击回焦且找到目标窗口时，操作按钮显示「返回工作区」。卡片显示后，Hook 和 Daemon 可以继续处理后续任务。
 
 ## P0 设计基线
 

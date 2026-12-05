@@ -440,19 +440,7 @@ struct Rendered {
 impl Rendered {
     fn new(note: &Notification, enrichment: Option<&notify_summary::SummaryResult>) -> Self {
         let summary = enrichment.and_then(|result| result.text.as_deref());
-        let source = match note.source.as_str() {
-            "claude" => "Claude",
-            "codex" => "Codex",
-            "gemini" => "Gemini",
-            "opencode" => "OpenCode",
-            "herdr" => "Herdr",
-            "zcode" => "ZCode",
-            "deepseek" => "DeepSeek Harness",
-            "grok" => "Grok CLI",
-            "antigravity" => "Antigravity",
-            other => other,
-        }
-        .to_owned();
+        let source = source_name(&note.source).to_owned();
         let project = note
             .cwd
             .as_deref()
@@ -516,6 +504,21 @@ impl Rendered {
     }
 }
 
+fn source_name(source: &str) -> &str {
+    match source {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "gemini" => "Gemini",
+        "opencode" => "OpenCode",
+        "herdr" => "Herdr",
+        "zcode" => "ZCode",
+        "deepseek" => "DeepSeek Harness",
+        "grok" => "Grok CLI",
+        "antigravity" => "Antigravity",
+        other => other,
+    }
+}
+
 fn project_name(path: &Path) -> Option<String> {
     let package = path.join("package.json");
     std::fs::read(package)
@@ -526,4 +529,20 @@ fn project_name(path: &Path) -> Option<String> {
             path.file_name()
                 .map(|name| name.to_string_lossy().into_owned())
         })
+}
+
+fn truncate(text: &str, limit: usize, suffix: &str) -> String {
+    if text.encode_utf16().count() <= limit {
+        return text.to_owned();
+    }
+    let keep = limit.saturating_sub(suffix.encode_utf16().count());
+    let mut size = 0;
+    let kept: String = text
+        .chars()
+        .take_while(|ch| {
+            size += ch.len_utf16();
+            size <= keep
+        })
+        .collect();
+    format!("{kept}{suffix}")
 }
