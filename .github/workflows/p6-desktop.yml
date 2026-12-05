@@ -30,8 +30,82 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
+  resolve-release-build:
+    name: Find verified release artifacts
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Find a main build for this tag's commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8"))["version"])')"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::Release tag must match package.json (v$version)"
+            exit 1
+          fi
+
+          commit="$(git rev-parse HEAD)"
+          runs_api="repos/$GITHUB_REPOSITORY/actions"
+          for delay in 0 10; do
+            sleep "$delay"
+            candidates="$(gh api --method GET "$runs_api/workflows/p6-desktop.yml/runs" \
+              -f branch=main -f head_sha="$commit" -F per_page=20 --jq '
+                [.workflow_runs[]
+                  | select(.event == "push" or .event == "workflow_dispatch")
+                  | select(.status != "completed" or .conclusion == "success")]
+                | sort_by(.status != "completed")[]
+                | [.id, .status] | @tsv')"
+            if [[ -n "$candidates" ]]; then
+              break
+            fi
+          done
+
+          while IFS=$'\t' read -r run_id status; do
+            [[ -n "$run_id" ]] || continue
+            if [[ "$status" != "completed" ]]; then
+              echo "Waiting for main build $run_id of $commit"
+              while [[ "$status" != "completed" ]]; do
+                sleep 15
+                status="$(gh api "$runs_api/runs/$run_id" --jq .status)"
+              done
+              conclusion="$(gh api "$runs_api/runs/$run_id" --jq .conclusion)"
+              [[ "$conclusion" == "success" ]] || continue
+            fi
+
+            count="$(gh api "$runs_api/runs/$run_id/artifacts?per_page=100" --jq '
+              [.artifacts[] | select(.expired == false) | .name
+                | select(. == "ai-cli-notify-windows-x64"
+                      or . == "ai-cli-notify-macos-arm64"
+                      or . == "ai-cli-notify-linux-x64")] | unique | length')"
+            if [[ "$count" == "3" ]]; then
+              echo "Reusing verified artifacts from main build $run_id of $commit"
+              echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$candidates"
+
+          echo "No complete artifacts for $commit. The tag will run the full build."
+
   build:
     name: Build ${{ matrix.platform }}
+    needs: resolve-release-build
+    if: >-
+      ${{ !cancelled() && (needs.resolve-release-build.result == 'skipped' ||
+        (needs.resolve-release-build.result == 'success' && needs.resolve-release-build.outputs.run-id == '')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +140,15 @@ jobs:
           rustup toolchain install 1.98.1 --profile minimal
           rustup override set 1.98.1
           rustc -vV
+      - name: Cache Rust dependencies and compiled outputs
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          cache-bin: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Linux desktop build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -103,32 +186,29 @@ jobs:
 
   release:
     name: Stage GitHub Release draft
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [resolve-release-build, build]
+    if: >-
+      ${{ !cancelled() && needs.resolve-release-build.result == 'success' &&
+        (needs.resolve-release-build.outputs.run-id != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.resolve-release-build.outputs.run-id || github.run_id }}
           pattern: ai-cli-notify-*
           path: artifacts/downloads
       - name: Verify packages and stage the draft
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
-          version="$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8"))["version"])')"
-          if [[ "$RELEASE_TAG" != "v$version" ]]; then
-            echo "::error::Release tag must match package.json (v$version)"
-            exit 1
-          fi
-
           mkdir -p artifacts/release
           for platform in windows-x64 macos-arm64 linux-x64; do
             folder="artifacts/downloads/ai-cli-notify-$platform"

@@ -52,4 +52,6 @@ Windows 的 NSIS 同次 Build 生成便携所需的两份二进制，打包器�
 
 从 Actions 下载的 AppImage 如无执行权限，可使用 `chmod +x <package>.AppImage`。CLI 的 tar.gz 保留包内执行权限。 [GitHub Actions 制品权限](https://github.com/actions/upload-artifact#permission-loss)
 
-准备发版时，推送与应用版本一致的 `v<version>` 标签。三组构建和校验通过后，工作流将制品放入同名 GitHub Release 草稿。发布前在草稿中核对签名和 P7 待审事项，由维护者确认后发布。 [GitHub Actions](https://github.com/wenxingyu/ai-cli-notify/actions/workflows/p6-desktop.yml)
+准备发版时，先推送更新版本号的提交到 `main`。该提交的三平台构建通过后，为同一个提交推送与应用版本一致的 `v<version>` 标签。发布工作流会复用这次构建的制品，重新核对 SHA-256 并上传到同名 GitHub Release 草稿。三平台制品已就绪时，目标是打标签后 3 分钟内生成草稿。
+
+如果对应的 `main` 构建仍在运行，标签工作流会等待它完成。找不到同一提交的完整、有效制品时，标签会执行完整构建。发版前在草稿中核对签名和 P7 待审事项，由维护者确认后发布。 [GitHub Actions](https://github.com/wenxingyu/ai-cli-notify/actions/workflows/p6-desktop.yml)
