@@ -15,6 +15,8 @@ const original = path.resolve(process.argv[2] ?? path.join(root, '../ai-cli-comp
 const output = path.resolve(process.argv[3] ?? path.join(root, 'artifacts/p6/browser'));
 const scratch = await realpath(tmpdir());
 const checkout = mkdtemp(path.join(scratch, 'p6-baseline-'));
+const projectVersion = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
+const baselineVersion = JSON.parse(await readFile(path.join(original, 'package.json'), 'utf8')).version;
 const defaults = JSON.parse(await readFile(path.join(root, 'tests/fixtures/config/settings-defaults.json'), 'utf8'));
 const chrome = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium',
@@ -226,9 +228,13 @@ async function browserState(browser, url, scenario) {
   const context = await browser.newContext({ viewport: { width: scenario.width, height: scenario.height },
     deviceScaleFactor: 1, locale: scenario.lang, colorScheme: scenario.theme === 'system' ? 'dark' : scenario.theme });
   await context.addInitScript(fixture, { initial: defaults, scenario });
-  for (const repository of ['ZekerTop/ai-cli-complete-notify', 'wenxingyu/ai-cli-notify']) {
+  for (const [repository, version] of [
+    ['ZekerTop/ai-cli-complete-notify', baselineVersion],
+    ['wenxingyu/ai-cli-notify', projectVersion],
+  ]) {
+    const tag = `v${version}`;
     await context.route(`https://api.github.com/repos/${repository}/releases/latest`, (route) => route.fulfill({
-      json: { tag_name: 'v2.20.0', html_url: `https://github.com/${repository}/releases/tag/v2.20.0` },
+      json: { tag_name: tag, html_url: `https://github.com/${repository}/releases/tag/${tag}` },
     }));
   }
   const page = await context.newPage();

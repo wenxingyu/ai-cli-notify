@@ -1,6 +1,6 @@
 [package]
 name = "ai-cli-notify"
-version = "2.20.0"
+version = "2.21.0"
 description = "AI CLI task completion notification tool"
 edition = "2021"
 rust-version = "1.89"
