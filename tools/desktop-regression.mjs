@@ -226,8 +226,11 @@ async function browserState(browser, url, scenario) {
   const context = await browser.newContext({ viewport: { width: scenario.width, height: scenario.height },
     deviceScaleFactor: 1, locale: scenario.lang, colorScheme: scenario.theme === 'system' ? 'dark' : scenario.theme });
   await context.addInitScript(fixture, { initial: defaults, scenario });
-  await context.route('https://api.github.com/**', (route) => route.fulfill({ json: { tag_name: 'v2.20.0',
-    html_url: 'https://github.com/ZekerTop/ai-cli-complete-notify/releases/tag/v2.20.0' } }));
+  for (const repository of ['ZekerTop/ai-cli-complete-notify', 'wenxingyu/ai-cli-notify']) {
+    await context.route(`https://api.github.com/repos/${repository}/releases/latest`, (route) => route.fulfill({
+      json: { tag_name: 'v2.20.0', html_url: `https://github.com/${repository}/releases/tag/v2.20.0` },
+    }));
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -311,6 +314,13 @@ async function behavior(browser, url) {
   await page.locator('.theme-selector').getByRole('button', { name: 'System', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   actions.push('light and system theme');
+  await navigate(page, 'about-project');
+  await page.locator('main').getByRole('heading', { name: 'AI CLI Notify', exact: true }).waitFor();
+  await page.getByText('You are using the latest public version.').waitFor();
+  await page.getByRole('button', { name: 'Open project repo' }).click();
+  await page.waitForFunction(() => window.__desktopFixture.calls.some(({ command, args }) =>
+    command === 'desktop_open' && args.target.url === 'https://github.com/wenxingyu/ai-cli-notify'));
+  actions.push('current project branding, repository link and release check');
   assert.deepEqual(errors, []);
   await context.close();
   return actions;

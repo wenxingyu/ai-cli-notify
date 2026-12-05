@@ -1,5 +1,5 @@
 [package]
-name = "ai-cli-complete-notify"
+name = "ai-cli-notify"
 version = "2.20.0"
 description = "AI CLI task completion notification tool"
 edition = "2021"
@@ -7,7 +7,7 @@ rust-version = "1.89"
 license = "ISC"
 
 [lib]
-name = "ai_cli_complete_notify_lib"
+name = "ai_cli_notify_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

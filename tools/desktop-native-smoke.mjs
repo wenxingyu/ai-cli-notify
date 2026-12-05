@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 assert.equal(process.platform, 'win32', 'The native GUI smoke currently exercises Windows WebView2 and User32');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const target = path.resolve(process.argv[2] ?? path.join(root, 'src-tauri/target/release'));
-const desktop = path.join(target, 'ai-cli-complete-notify.exe');
+const desktop = path.join(target, 'ai-cli-notify.exe');
 const cli = path.join(target, 'ai-reminder.exe');
 assert(existsSync(desktop) && existsSync(cli), 'Build the desktop and bundled Rust runtime before running the smoke');
 const system = process.env.SystemRoot ?? 'C:/Windows';
-const processes = spawnSync(path.join(system, 'System32/tasklist.exe'), ['/FI', 'IMAGENAME eq ai-cli-complete-notify.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' });
+const processes = spawnSync(path.join(system, 'System32/tasklist.exe'), ['/FI', 'IMAGENAME eq ai-cli-notify.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' });
 assert.equal(processes.status, 0);
-assert(!processes.stdout.includes('ai-cli-complete-notify.exe'), 'Close an existing desktop instance before running the isolated smoke');
+assert(!processes.stdout.includes('ai-cli-notify.exe'), 'Close an existing desktop instance before running the isolated smoke');
 
 const scratch = await realpath(tmpdir());
 const profile = await mkdtemp(path.join(scratch, 'p6-native-'));
@@ -98,7 +98,7 @@ public class DesktopSmokeWindow {
       if(process != id) return true;
       var title = new StringBuilder(256);
       GetWindowText(hwnd,title,title.Capacity);
-      if(title.ToString() != "AI CLI Complete Notify") return true;
+      if(title.ToString() != "AI CLI Notify") return true;
       result = IsWindowVisible(hwnd) ? "visible" : "hidden";
       if(close && !PostMessage(hwnd,0x10,IntPtr.Zero,IntPtr.Zero)) result = "failed";
       else if(!close && result == "visible") result = "visible:" + hwnd.ToInt64();

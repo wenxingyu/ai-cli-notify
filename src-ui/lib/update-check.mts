@@ -1,6 +1,8 @@
-export const LATEST_RELEASE_API_URL =
-  'https://api.github.com/repos/ZekerTop/ai-cli-complete-notify/releases/latest';
-export const RELEASES_URL = 'https://github.com/ZekerTop/ai-cli-complete-notify/releases';
+const PROJECT_REPOSITORY = 'wenxingyu/ai-cli-notify';
+
+export const PROJECT_URL = `https://github.com/${PROJECT_REPOSITORY}`;
+export const RELEASES_URL = `${PROJECT_URL}/releases`;
+export const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${PROJECT_REPOSITORY}/releases/latest`;
 
 export type UpdateCheckStatus = 'update-available' | 'up-to-date' | 'ahead';
 
@@ -51,7 +53,7 @@ function normalizeReleaseUrl(value: unknown) {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.hostname !== 'github.com') return null;
-    if (!url.pathname.startsWith('/ZekerTop/ai-cli-complete-notify/releases/')) return null;
+    if (!url.pathname.startsWith(`/${PROJECT_REPOSITORY}/releases/tag/`)) return null;
     return url.toString();
   } catch (_error) {
     return null;

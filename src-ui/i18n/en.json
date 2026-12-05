@@ -61,7 +61,7 @@
   "section.aboutProject.sub": "Learn about the project, contact the author, and support ongoing maintenance.",
   "aboutProject.badge": "Maintained",
   "aboutProject.projectLabel": "Project",
-  "aboutProject.projectDesc": "AI CLI Complete Notify sends completion reminders for Claude Code, Codex, Gemini CLI, OpenCode, DeepSeek Harness, Grok CLI, and Antigravity. It is built for long-running tasks, background watching, and multi-channel notifications.",
+  "aboutProject.projectDesc": "AI CLI Notify sends completion reminders for Claude Code, Codex, Gemini CLI, OpenCode, DeepSeek Harness, Grok CLI, and Antigravity. It is built for long-running tasks, background watching, and multi-channel notifications.",
   "aboutProject.platformLabel": "Platforms",
   "aboutProject.platformValue": "Windows / macOS",
   "aboutProject.sourcesLabel": "Sources",

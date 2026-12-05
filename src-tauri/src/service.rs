@@ -747,11 +747,11 @@ fn allowed_url(raw: &str) -> Option<url::Url> {
         && url.password().is_none()
         && (matches!(
             path,
-            "/ZekerTop/ai-cli-complete-notify"
-                | "/ZekerTop/ai-cli-complete-notify/releases"
+            "/wenxingyu/ai-cli-notify"
+                | "/wenxingyu/ai-cli-notify/releases"
                 | "/8liang"
                 | "/8liang/herdr-ai-notify"
-        ) || path.starts_with("/ZekerTop/ai-cli-complete-notify/releases/tag/")))
+        ) || path.starts_with("/wenxingyu/ai-cli-notify/releases/tag/")))
     .then_some(url)
 }
 
@@ -1043,15 +1043,19 @@ mod tests {
 
     #[test]
     fn file_open_permission_does_not_allow_arbitrary_urls() {
-        assert!(allowed_url(
-            "https://github.com/ZekerTop/ai-cli-complete-notify/releases/tag/v2.21.0"
-        )
-        .is_some());
+        for url in [
+            "https://github.com/wenxingyu/ai-cli-notify",
+            "https://github.com/wenxingyu/ai-cli-notify/releases",
+            "https://github.com/wenxingyu/ai-cli-notify/releases/tag/v2.21.0",
+        ] {
+            assert!(allowed_url(url).is_some());
+        }
         for url in [
             "file:///C:/Windows",
             "https://github.com.evil.test/8liang",
             "http://github.com/8liang",
             "https://github.com/other/project",
+            "https://github.com/ZekerTop/ai-cli-complete-notify/releases/tag/v2.21.0",
             "https://user@github.com/8liang",
         ] {
             assert!(allowed_url(url).is_none());

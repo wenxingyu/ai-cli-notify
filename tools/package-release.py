@@ -226,25 +226,28 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     version = json.loads((ROOT / "package.json").read_text(encoding="utf8"))["version"]
     desktop_version = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf8"))["version"]
-    cargo_version = tomllib.loads((ROOT / "src-tauri/Cargo.toml").read_text(encoding="utf8"))["package"]["version"]
-    if version != desktop_version or version != cargo_version:
+    desktop_manifest = ROOT / "src-tauri/Cargo.toml"
+    desktop_package = tomllib.loads(desktop_manifest.read_text(encoding="utf8"))["package"]
+    desktop_name = desktop_package["name"]
+    if version != desktop_version or version != desktop_package["version"]:
         raise ValueError("Package, Tauri, and desktop Cargo versions must match")
     cli, cli_edges, cli_roots, cli_path = components_for(
         ROOT / "Cargo.toml", {"notify-cli", "notify-sources"}, target)
     gui, gui_edges, gui_roots, gui_path = components_for(
-        ROOT / "src-tauri/Cargo.toml", {"ai-cli-complete-notify"}, target)
+        desktop_manifest, {desktop_name}, target)
     npm, npm_edges, npm_roots = npm_inventory()
     platform, bundle_formats = PLATFORMS[target]
     windows = "-windows-" in target
     extension = ".exe" if windows else ""
-    start = f"ai-cli-notify-{version}-{platform}"
+    start = f"{desktop_name}-{version}-{platform}"
     cli_files = [cli_path / f"{name}{extension}" for name in ("ai-reminder", "notify-hook")]
-    desktop_binary = gui_path / f"ai-cli-complete-notify{extension}"
+    desktop_binary = gui_path / f"{desktop_name}{extension}"
     gui_sidecar = ROOT / "src-tauri/binaries" / f"ai-reminder-{target}{extension}"
     desktop_files = [desktop_binary, gui_sidecar]
     installers = []
     for kind, (pattern, suffix) in bundle_formats.items():
-        candidates = sorted((gui_path / "bundle" / kind).glob(pattern))
+        bundle_pattern = f"{desktop_name}_{version}_{pattern}"
+        candidates = sorted((gui_path / "bundle" / kind).glob(bundle_pattern))
         if len(candidates) != 1:
             raise ValueError(f"Expected one {kind} bundle, found: {candidates}")
         installer = output / f"{start}{suffix}"

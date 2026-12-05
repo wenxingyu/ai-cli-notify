@@ -1,7 +1,7 @@
 {
-  "name": "ai-cli-complete-notify",
+  "name": "ai-cli-notify",
   "version": "2.20.0",
-  "description": "AI CLI Complete Notify：多种 AI CLI 任务完成提醒（Claude/Codex/Gemini），支持耗时阈值与多通道推送。",
+  "description": "AI CLI Notify：多种 AI CLI 任务完成提醒（Claude/Codex/Gemini），支持耗时阈值与多通道推送。",
   "scripts": {
     "dev": "node tools/desktop-build.mjs dev",
     "dev:ui": "vite",

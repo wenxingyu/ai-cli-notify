@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    ai_cli_complete_notify_lib::run()
+    ai_cli_notify_lib::run()
 }

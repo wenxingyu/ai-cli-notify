@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai-cli-complete-notify"
+name = "ai-cli-notify"
 version = "2.20.0"
 dependencies = [
  "notify-channels",

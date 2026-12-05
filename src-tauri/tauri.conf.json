@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
-  "productName": "ai-cli-complete-notify",
+  "productName": "ai-cli-notify",
   "version": "2.20.0",
   "identifier": "com.aicli.complete.notify",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AI CLI Complete Notify",
+        "title": "AI CLI Notify",
         "width": 1280,
         "height": 860,
         "minWidth": 1040,

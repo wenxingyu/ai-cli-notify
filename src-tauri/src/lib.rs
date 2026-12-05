@@ -410,7 +410,7 @@ pub fn run() {
             let tray = tauri::tray::TrayIconBuilder::with_id("main")
                 .icon(TRAY_ICON.clone())
                 .menu(&tray_menu)
-                .tooltip("AI CLI Complete Notify")
+                .tooltip("AI CLI Notify")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => {

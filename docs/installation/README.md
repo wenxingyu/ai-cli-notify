@@ -4,8 +4,8 @@
 
 | 产物 | 入口 |
 | --- | --- |
-| Windows NSIS | 当前用户安装。运行开始菜单中的 AI CLI Complete Notify。安装版和便携版都使用 WebView2。 |
-| Windows 便携 ZIP | 解压到固定目录，运行 `ai-cli-complete-notify.exe`。保留同目录的 `ai-reminder.exe`。 |
+| Windows NSIS | 当前用户安装。运行开始菜单中的 `ai-cli-notify`。安装版和便携版都使用 WebView2。 |
+| Windows 便携 ZIP | 解压到固定目录，运行 `ai-cli-notify.exe`。保留同目录的 `ai-reminder.exe`。 |
 | Windows CLI/Daemon ZIP | 解压并将目录加入 PATH。主命令是 `ai-reminder.exe`，`notify-hook.exe` 用于旧集成和独立收件箱。Daemon 通过 `ai-reminder.exe daemon` 提供。 |
 
 Windows x64 的 P7 候选包为本地未签名构建。核对同批次的 SHA-256 后试用。CLI 和便携 ZIP 含第三方许可文本归档。评审 NSIS 时使用同批次的 `third-party-notices.zip` 和桌面 SBOM。
@@ -22,6 +22,8 @@ Get-Content .\SHA256SUMS
 3. 在同一用户数据根下复用 `settings.json`，或将其复制至新根。旧配置读取时会归一化，通过保存写入 v2 配置。遇到迁移内容时保留原文件字节备份及未知字段。用 `env-status` 核对首个生效的 ENV 文件。旧版二进制旁的 `.env` 需复制到明确指定的新路径，或用 `AI_CLI_COMPLETE_NOTIFY_ENV_PATH` 指向原文件。
 4. 对使用的每个来源先执行 `ai-reminder hooks preview --target <source>`，再执行 `ai-reminder hooks install --target <source>` 和 `ai-reminder hooks status --target <source>`。Hook 使用绝对可执行路径。原程序位于旧目录或移动便携目录后，应重新登记。Codex 等需要客户端信任确认的来源按宿主提示操作。
 5. 如需持久队列，执行 `ai-reminder daemon start` 和 `ai-reminder daemon health`。设置更新后用 `ai-reminder daemon reload-config` 刷新。用应用的「测试」按钮或实际客户端完整回合验证送达。
+
+旧名称的 NSIS 安装版在 Windows 中有独立的安装记录。切换前退出旧版并关闭旧版的开机自启动，切换后可在新版中重新开启。
 
 同一目录升级时关闭桌面并停止 Daemon，再替换包内文件。检查 DB 队列状态并保留整个数据目录的停机快照，便于回退。CLI 与桌面打包版本应一起更新。回退时先停新进程，使用保存的旧可执行文件、配置和 Hook 快照。若已经存在新版本入队且未发送的事件，恢复更早的整个快照会丢掉这些事件，切换前先处理队列。
 

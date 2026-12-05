@@ -61,7 +61,7 @@
   "section.aboutProject.sub": "了解项目、联系作者，以及赞赏支持这个开源工具。",
   "aboutProject.badge": "持续维护",
   "aboutProject.projectLabel": "项目",
-  "aboutProject.projectDesc": "AI CLI Complete Notify 是一个面向 Claude Code、Codex、Gemini CLI、OpenCode、DeepSeek Harness、Grok CLI 和 Antigravity 的任务完成提醒工具，适合长任务、后台监听和多通道通知场景。",
+  "aboutProject.projectDesc": "AI CLI Notify 是一个面向 Claude Code、Codex、Gemini CLI、OpenCode、DeepSeek Harness、Grok CLI 和 Antigravity 的任务完成提醒工具，适合长任务、后台监听和多通道通知场景。",
   "aboutProject.platformLabel": "平台",
   "aboutProject.platformValue": "Windows / macOS",
   "aboutProject.sourcesLabel": "来源",

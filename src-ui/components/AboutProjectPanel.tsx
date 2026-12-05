@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { openProjectLink } from '@/lib/desktop';
-import { RELEASES_URL } from '@/lib/update-check.mts';
+import { PROJECT_URL, RELEASES_URL } from '@/lib/update-check.mts';
 import type { UpdateViewState } from '@/hooks/useUpdateCheck';
 import Panel from './ui/Panel';
 import SourceLogo from './ui/SourceLogo';
@@ -9,8 +9,6 @@ import GitHubLogo from './ui/GitHubLogo';
 import alipayRewardQr from '@/assets/author/alipay-reward.jpg';
 import wechatPayRewardQr from '@/assets/author/wechat-pay-reward.jpg';
 import wechatContactQr from '@/assets/author/wechat-contact.jpg';
-
-const PROJECT_URL = 'https://github.com/ZekerTop/ai-cli-complete-notify';
 
 interface Props {
   currentVersion: string;
@@ -61,7 +59,7 @@ export default function AboutProjectPanel({ currentVersion, updateState, runUpda
               <div>
                 <p className="sidebar-kicker">{t('aboutProject.projectLabel')}</p>
                 <h3 className="display-font mt-3 text-[30px] leading-tight tracking-[-0.02em]">
-                  AI CLI Complete Notify
+                  AI CLI Notify
                 </h3>
                 <p className="mt-3 max-w-[680px] text-sm leading-relaxed text-muted">
                   {t('aboutProject.projectDesc')}

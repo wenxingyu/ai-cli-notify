@@ -62,7 +62,7 @@ if (action === 'portable') {
   const build = path.join(desktop.target_directory, ...(explicitTarget ? [explicitTarget] : []), profile);
   const output = path.join(root, 'artifacts', 'p6', 'portable', target);
   mkdirSync(output, { recursive: true });
-  for (const name of ['ai-cli-complete-notify.exe', 'ai-reminder.exe']) {
+  for (const name of ['ai-cli-notify.exe', 'ai-reminder.exe']) {
     copyFileSync(path.join(build, name), path.join(output, name));
   }
   copyFileSync(path.join(root, 'LICENSE'), path.join(output, 'LICENSE'));

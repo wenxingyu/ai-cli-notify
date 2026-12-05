@@ -42,7 +42,7 @@ export async function sendNativeDesktopNotification(payload: NativeNotificationP
   const allowed = await ensureNotificationPermission();
   if (!allowed) return false;
 
-  const title = String(payload.title || 'AI CLI Complete Notify');
+  const title = String(payload.title || 'AI CLI Notify');
   const body = String(payload.body || '');
   sendNotification({ title, body });
   return true;
