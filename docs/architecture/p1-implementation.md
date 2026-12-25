@@ -29,7 +29,7 @@ Core 只接受显式生命周期信号。活动记录更新时间。工具和子
 
 ## 配置与持久化
 
-配置保留旧文件名、默认、ENV 优先级、BOM 和已知迁移规则。`config --set` 对已知顶层子对象沿用浅 patch，保留尚不认识的扩展字段。`config --migrate` 在旧设置备份后落盘版本 2。已损坏设置读取时使用默认值并在 stderr 提示，写入保留损坏文件并返回错误。`Settings::ui()` 与 `Settings::daemon()` 提供带默认与旧值 coercion 的强类型视图，原始 JSON 仍用于扩展字段透传与补丁。
+配置保留旧文件名、默认、ENV 优先级、BOM 和已知迁移规则。`config --set` 对已知顶层子对象沿用浅 patch，保留尚不认识的扩展字段。`config --migrate` 在旧设置备份后落盘版本 2。已损坏设置读取时使用默认值并在 stderr 提示，写入保留损坏文件并返回错误。`Settings::ui()`、`daemon()` 以及各渠道 `webhook()`/`telegram()`/`email()`/`gotify()`/`desktop()`/`sound()`/`summary()` 提供带默认与旧值 coercion 的强类型视图，原始 JSON 仍用于扩展字段透传与补丁。
 
 `state.sqlite3` 使用 SQLite WAL 与 `synchronous=FULL` 保存成功去重账本和迁移元数据；首次访问时从旧 `state.json` 的 `recentNotifications` 一次性导入（主文件损坏时回退 `.bak` 并归档损坏副本），未导入前不写新账本。旧 `state.json` 继续服务 `start`/`stop` 任务计时，沿用进程间文件锁、备份、损坏恢复和未知字段保留；普通通知投递不再重写该文件。指纹锁覆盖重复检查和发送（固定 4096 个分片，避免锁文件无限增长），通知成功才在 SQLite 中提交账本。所有渠道失败、异常或持有进程退出均释放锁。过期清理在申请和显式清理时执行。指纹归一使用 `notify-types::fingerprint_key`，与 legacy ingress 共享同一算法。
 

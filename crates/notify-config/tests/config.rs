@@ -217,3 +217,109 @@ fn typed_views_preserve_legacy_coercion_and_defaults() {
     assert_eq!(settings.summary_delivery_budget_ms(), 0);
     assert_eq!(settings.ui().theme, None);
 }
+
+#[test]
+fn typed_channel_views_preserve_coercion_and_defaults() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let process = Environment::default();
+    let picked = paths(sandbox.path(), &process, false);
+    file(
+        &picked.settings(),
+        serde_json::to_vec(&json!({
+            "version": 2,
+            "channels": {
+                "webhook": {
+                    "useFeishuCard": "false",
+                    "includeOutputWhenSummary": 1,
+                    "outputMaxLength": "4000",
+                    "cardTemplatePath": " card.json ",
+                    "dingTalkFormat": "text",
+                    "deliveryTimeoutMs": "1000",
+                    "timeoutMs": 2500
+                },
+                "telegram": {
+                    "botToken": " token ",
+                    "proxyEnvCandidates": ["PROXY_A", 7, "PROXY_B"],
+                    "apiUrl": "https://telegram.invalid",
+                    "timeoutMs": "3000"
+                },
+                "email": {
+                    "port": "2525",
+                    "secure": "true",
+                    "startTls": "required",
+                    "host": " smtp.invalid "
+                },
+                "gotify": {
+                    "url": " https://gotify.invalid ",
+                    "priority": {"complete": "9", "error": 12}
+                },
+                "desktop": {"balloonMs": "4500", "appUserModelId": " App.Id "},
+                "sound": {"volume": "50", "fallbackBeep": 0, "useCustom": "yes", "tts": 0}
+            },
+            "summary": {
+                "enabled": 0,
+                "provider": " openai ",
+                "model": "model-x",
+                "apiKey": "key",
+                "timeoutMs": "4500",
+                "maxTokens": 300,
+                "prompt": " prompt ",
+                "deliveryBudgetMs": "2500"
+            }
+        }))
+        .unwrap(),
+    );
+    let settings = Settings::load(&picked, &process);
+    let webhook = settings.webhook();
+    assert!(webhook.use_feishu_card);
+    assert_eq!(webhook.use_feishu_card_env, "WEBHOOK_USE_FEISHU_CARD");
+    assert!(webhook.include_output_when_summary);
+    assert_eq!(webhook.output_max_length, Some(4000.0));
+    assert_eq!(webhook.card_template_path.as_deref(), Some("card.json"));
+    assert!(webhook.ding_talk_text);
+    assert_eq!(webhook.delivery_timeout_ms, Some(1000.0));
+    assert_eq!(webhook.timeout_ms, Some(2500.0));
+
+    let telegram = settings.telegram();
+    assert_eq!(telegram.bot_token.as_deref(), Some("token"));
+    assert_eq!(telegram.chat_id, None);
+    assert_eq!(telegram.proxy_env_candidates, ["PROXY_A", "PROXY_B"]);
+    assert_eq!(
+        telegram.api_url.as_deref(),
+        Some("https://telegram.invalid")
+    );
+    assert_eq!(telegram.timeout_ms, Some(3000.0));
+
+    let email = settings.email();
+    assert_eq!(email.host.as_deref(), Some("smtp.invalid"));
+    assert_eq!(email.port, Some(2525));
+    assert_eq!(email.secure, None);
+    assert_eq!(email.start_tls.as_deref(), Some("required"));
+    assert_eq!(email.timeout_ms, None);
+
+    let gotify = settings.gotify();
+    assert_eq!(gotify.url.as_deref(), Some("https://gotify.invalid"));
+    assert_eq!(gotify.complete_priority, 5);
+    assert_eq!(gotify.confirm_priority, 8);
+    assert_eq!(gotify.error_priority, 12);
+
+    let desktop = settings.desktop();
+    assert_eq!(desktop.balloon_ms, Some(4500.0));
+    assert_eq!(desktop.app_user_model_id.as_deref(), Some("App.Id"));
+
+    let sound = settings.sound();
+    assert_eq!(sound.volume, Some(50.0));
+    assert!(!sound.fallback_beep);
+    assert!(sound.use_custom);
+    assert!(!sound.tts);
+
+    let summary = settings.summary();
+    assert!(!summary.enabled);
+    assert_eq!(summary.provider.as_deref(), Some("openai"));
+    assert_eq!(summary.model.as_deref(), Some("model-x"));
+    assert_eq!(summary.api_key.as_deref(), Some("key"));
+    assert_eq!(summary.timeout_ms, Some(4500.0));
+    assert_eq!(summary.max_tokens, Some(300.0));
+    assert_eq!(summary.prompt.as_deref(), Some("prompt"));
+    assert_eq!(summary.delivery_budget_ms, 2500);
+}

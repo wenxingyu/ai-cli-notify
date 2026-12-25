@@ -1,5 +1,5 @@
 use super::{truncate, Outcome, Rendered, Stage};
-use notify_config::{bool_text, number, string, Environment, Settings};
+use notify_config::{bool_text, Environment, Settings};
 use notify_types::{Notification, NotificationKind};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -154,10 +154,8 @@ pub(super) fn success(status: u16) -> bool {
     (200..300).contains(&status)
 }
 
-pub(super) fn timeout(cfg: &Settings, channel: &str) -> Duration {
-    let ms = number(&cfg.value()["channels"][channel]["timeoutMs"])
-        .unwrap_or(10_000.0)
-        .clamp(100.0, 60_000.0) as u64;
+pub(super) fn timeout(configured_ms: Option<f64>) -> Duration {
+    let ms = configured_ms.unwrap_or(10_000.0).clamp(100.0, 60_000.0) as u64;
     Duration::from_millis(ms)
 }
 
@@ -190,32 +188,38 @@ fn gotify(
     note: &Notification,
     text: &Rendered,
 ) -> Result<(), Failure> {
-    let root = cfg.channel_value(env, "gotify", "url", "urlEnv", "GOTIFY_URL");
-    let token = cfg.channel_value(env, "gotify", "appToken", "appTokenEnv", "GOTIFY_APP_TOKEN");
+    let gotify = cfg.gotify();
+    let root = env
+        .nonempty(&gotify.url_env)
+        .or(gotify.url.as_deref())
+        .unwrap_or_default();
+    let token = env
+        .nonempty(&gotify.app_token_env)
+        .or(gotify.app_token.as_deref())
+        .unwrap_or_default();
     if root.is_empty() || token.is_empty() {
         return Err(Failure::config("未配置 Gotify"));
     }
-    let mut url = endpoint(&root)?
+    let mut url = endpoint(root)?
         .join("/message")
         .map_err(|_| Failure::config("Gotify URL 无效"))?;
-    url.query_pairs_mut().append_pair("token", &token);
+    url.query_pairs_mut().append_pair("token", token);
     let en = cfg.ui().english();
-    let (key, default, suffix) = match note.kind {
-        NotificationKind::Complete => ("complete", 5, ""),
+    let (suffix, priority) = match note.kind {
+        NotificationKind::Complete => ("", gotify.complete_priority),
         NotificationKind::Confirm => (
-            "confirm",
-            8,
             if en {
                 " · Needs confirmation"
             } else {
                 " · 待确认"
             },
+            gotify.confirm_priority,
         ),
-        NotificationKind::Error => ("error", 10, if en { " · Failed" } else { " · 失败" }),
+        NotificationKind::Error => (
+            if en { " · Failed" } else { " · 失败" },
+            gotify.error_priority,
+        ),
     };
-    let priority = cfg.value()["channels"]["gotify"]["priority"][key]
-        .as_i64()
-        .unwrap_or(default);
     let base = if text.project.is_empty() {
         format!("[{}]", text.source)
     } else {
@@ -230,7 +234,7 @@ fn gotify(
         "…",
     );
     let response = post(
-        &agent(timeout(cfg, "gotify"), None)?,
+        &agent(timeout(gotify.timeout_ms), None)?,
         &url,
         &json!({"title": title,"message":format!("{}\n\n{}",text.task,text.meta),"priority":priority}),
         &[],
@@ -252,11 +256,11 @@ struct Telegram {
 }
 
 fn telegram(cfg: &Settings, env: &Environment) -> Telegram {
-    let token_name = cfg.env_name("telegram", "botTokenEnv", "TELEGRAM_BOT_TOKEN");
-    let chat_name = cfg.env_name("telegram", "chatIdEnv", "TELEGRAM_CHAT_ID");
-    let channel = &cfg.value()["channels"]["telegram"];
-    let json_token = string(&channel["botToken"]);
-    let json_chat = string(&channel["chatId"]);
+    let channel = cfg.telegram();
+    let token_name = channel.bot_token_env.as_str();
+    let chat_name = channel.chat_id_env.as_str();
+    let json_token = channel.bot_token.as_deref();
+    let json_chat = channel.chat_id.as_deref();
     let token = env
         .nonempty(token_name)
         .or(json_token)
@@ -267,19 +271,15 @@ fn telegram(cfg: &Settings, env: &Environment) -> Telegram {
         .or(json_chat)
         .unwrap_or_default()
         .to_owned();
-    let proxy = channel["proxyEnvCandidates"]
-        .as_array()
-        .and_then(|names| {
-            names
-                .iter()
-                .filter_map(Value::as_str)
-                .find_map(|name| env.nonempty(name))
-        })
-        .or_else(|| string(&channel["proxyUrl"]))
+    let proxy = channel
+        .proxy_env_candidates
+        .iter()
+        .find_map(|name| env.nonempty(name))
+        .or(channel.proxy_url.as_deref())
         .map(str::to_owned);
-    let root = string(&channel["apiUrl"])
-        .unwrap_or("https://api.telegram.org")
-        .to_owned();
+    let root = channel
+        .api_url
+        .unwrap_or_else(|| "https://api.telegram.org".to_owned());
     let diagnostics = json!({
         "tokenSource":env.describe(token_name,json_token.is_some()), "chatIdSource":env.describe(chat_name,json_chat.is_some()),
         "settingsTokenOverridden":env.nonempty(token_name).zip(json_token).is_some_and(|(a,b)| a!=b),
@@ -290,7 +290,7 @@ fn telegram(cfg: &Settings, env: &Environment) -> Telegram {
         chat,
         proxy,
         root,
-        timeout: timeout(cfg, "telegram"),
+        timeout: timeout(channel.timeout_ms),
         diagnostics,
     }
 }
@@ -501,36 +501,51 @@ fn email(
         },
         Message, SmtpTransport, Transport,
     };
-    let get = |key, name, variable| cfg.channel_value(env, "email", key, name, variable);
-    let host = get("host", "hostEnv", "EMAIL_HOST");
-    let user = get("user", "userEnv", "EMAIL_USER");
-    let pass = get("pass", "passEnv", "EMAIL_PASS");
-    let from = get("from", "fromEnv", "EMAIL_FROM");
-    let to = get("to", "toEnv", "EMAIL_TO");
-    let from = if from.is_empty() { &user } else { &from };
+    let email = cfg.email();
+    let host = env
+        .nonempty(&email.host_env)
+        .or(email.host.as_deref())
+        .unwrap_or_default();
+    let user = env
+        .nonempty(&email.user_env)
+        .or(email.user.as_deref())
+        .unwrap_or_default();
+    let pass = env
+        .nonempty(&email.pass_env)
+        .or(email.pass.as_deref())
+        .unwrap_or_default();
+    let from = env
+        .nonempty(&email.from_env)
+        .or(email.from.as_deref())
+        .unwrap_or_default();
+    let to = env
+        .nonempty(&email.to_env)
+        .or(email.to.as_deref())
+        .unwrap_or_default();
+    let from = if from.is_empty() { user } else { from };
     if host.is_empty() || user.is_empty() || pass.is_empty() || from.is_empty() || to.is_empty() {
         return Err(Failure::config(
             "邮箱参数未配置完整（host/user/pass/from/to）",
         ));
     }
-    let channel = &cfg.value()["channels"]["email"];
     let port = env
-        .nonempty(cfg.env_name("email", "portEnv", "EMAIL_PORT"))
+        .nonempty(&email.port_env)
         .and_then(|v| v.parse::<u16>().ok())
-        .or_else(|| number(&channel["port"]).map(|n| n as u16))
+        .or(email.port)
         .filter(|p| *p > 0)
         .unwrap_or(465);
     let secure = env
-        .nonempty(cfg.env_name("email", "secureEnv", "EMAIL_SECURE"))
+        .nonempty(&email.secure_env)
         .and_then(bool_text)
-        .or_else(|| channel["secure"].as_bool())
+        .or(email.secure)
         .unwrap_or(port == 465);
-    let tls = if secure || channel["startTls"] != "disabled" {
-        let parameters = TlsParameters::new(host.clone())
+    let start_tls = email.start_tls.as_deref();
+    let tls = if secure || start_tls != Some("disabled") {
+        let parameters = TlsParameters::new(host.to_owned())
             .map_err(|_| Failure::config("invalid SMTP TLS hostname"))?;
         if secure {
             Tls::Wrapper(parameters)
-        } else if channel["startTls"] == "required" {
+        } else if start_tls == Some("required") {
             Tls::Required(parameters)
         } else {
             Tls::Opportunistic(parameters)
@@ -561,11 +576,11 @@ fn email(
     let message = builder
         .body(text.meta.clone())
         .map_err(|_| Failure::config("invalid SMTP message"))?;
-    let transport = SmtpTransport::builder_dangerous(&host)
+    let transport = SmtpTransport::builder_dangerous(host)
         .port(port)
         .tls(tls)
-        .timeout(Some(timeout(cfg, "email")))
-        .credentials(Credentials::new(user, pass))
+        .timeout(Some(timeout(email.timeout_ms)))
+        .credentials(Credentials::new(user.to_owned(), pass.to_owned()))
         .build();
     transport.send(&message).map_err(|error| {
         if let Some(status) = error.status() {

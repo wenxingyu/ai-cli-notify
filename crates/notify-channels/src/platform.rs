@@ -1,5 +1,5 @@
 use super::{truncate, Outcome, Stage};
-use notify_config::{number, string, truthy, Environment, Settings};
+use notify_config::{Environment, Settings};
 use notify_core::format_duration;
 use notify_types::{Notification, NotificationKind, Origin};
 use regex::{Captures, Regex};
@@ -380,11 +380,9 @@ fn desktop(
     }
     #[cfg(not(windows))]
     {
-        let cfg = &settings.value()["channels"]["desktop"];
+        let desktop = settings.desktop();
         let timeout = Duration::from_millis(
-            number(&cfg["balloonMs"])
-                .unwrap_or(3000.0)
-                .clamp(500.0, 12000.0) as u64,
+            desktop.balloon_ms.unwrap_or(3000.0).clamp(500.0, 12000.0) as u64,
         );
         let (title, body) = desktop_titles(settings, note);
         if cfg!(target_os = "macos") {
@@ -403,7 +401,7 @@ fn desktop(
             let xml = ps_literal(&toast_xml(&title, &body));
             let app = ps_literal(
                 env.nonempty("DESKTOP_APP_USER_MODEL_ID")
-                    .or_else(|| string(&cfg["appUserModelId"]))
+                    .or(desktop.app_user_model_id.as_deref())
                     .unwrap_or("AI.CLI.Notify"),
             );
             let script = format!(
@@ -458,14 +456,15 @@ fn toast_xml(title: &str, body: &str) -> String {
 }
 
 fn sound(settings: &Settings, env: &Environment, title: &str) -> Result<(), Problem> {
-    let cfg = &settings.value()["channels"]["sound"];
-    let volume = number(&cfg["volume"]).unwrap_or(100.0).clamp(0.0, 100.0) as u32;
+    let sound = settings.sound();
+    let volume = sound.volume.unwrap_or(100.0).clamp(0.0, 100.0) as u32;
     if volume == 0 {
         return Ok(());
     }
-    let fallback = truthy(&cfg["fallbackBeep"]);
-    let custom = truthy(&cfg["useCustom"])
-        .then(|| string(&cfg["customPath"]))
+    let fallback = sound.fallback_beep;
+    let custom = sound
+        .use_custom
+        .then_some(sound.custom_path.as_deref())
         .flatten();
     let timeout = Duration::from_secs(12);
     if let Some(path) = custom {
@@ -475,7 +474,7 @@ fn sound(settings: &Settings, env: &Environment, title: &str) -> Result<(), Prob
         }
         return result;
     }
-    if !truthy(&cfg["tts"]) {
+    if !sound.tts {
         return beep(env);
     }
     let title: String = title.chars().take(200).collect();

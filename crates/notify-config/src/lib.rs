@@ -62,6 +62,96 @@ impl Default for DaemonSettings {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct WebhookSettings {
+    pub use_feishu_card: bool,
+    pub use_feishu_card_env: String,
+    pub include_output_when_summary: bool,
+    pub include_output_when_summary_env: String,
+    pub output_max_length: Option<f64>,
+    pub output_max_length_env: String,
+    pub card_template_path: Option<String>,
+    pub ding_talk_text: bool,
+    pub delivery_timeout_ms: Option<f64>,
+    pub timeout_ms: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TelegramSettings {
+    pub bot_token: Option<String>,
+    pub chat_id: Option<String>,
+    pub bot_token_env: String,
+    pub chat_id_env: String,
+    pub proxy_url: Option<String>,
+    pub proxy_env_candidates: Vec<String>,
+    pub api_url: Option<String>,
+    pub timeout_ms: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmailSettings {
+    pub host: Option<String>,
+    pub host_env: String,
+    pub port: Option<u16>,
+    pub port_env: String,
+    pub secure: Option<bool>,
+    pub secure_env: String,
+    pub user: Option<String>,
+    pub user_env: String,
+    pub pass: Option<String>,
+    pub pass_env: String,
+    pub from: Option<String>,
+    pub from_env: String,
+    pub to: Option<String>,
+    pub to_env: String,
+    pub start_tls: Option<String>,
+    pub timeout_ms: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GotifySettings {
+    pub url: Option<String>,
+    pub url_env: String,
+    pub app_token: Option<String>,
+    pub app_token_env: String,
+    pub complete_priority: i64,
+    pub confirm_priority: i64,
+    pub error_priority: i64,
+    pub timeout_ms: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DesktopSettings {
+    pub balloon_ms: Option<f64>,
+    pub app_user_model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoundSettings {
+    pub volume: Option<f64>,
+    pub fallback_beep: bool,
+    pub use_custom: bool,
+    pub custom_path: Option<String>,
+    pub tts: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SummarySettings {
+    pub enabled: bool,
+    pub provider: Option<String>,
+    pub api_url: Option<String>,
+    pub api_key: Option<String>,
+    pub model: Option<String>,
+    pub prompt: Option<String>,
+    pub timeout_ms: Option<f64>,
+    pub max_tokens: Option<f64>,
+    pub delivery_budget_ms: u64,
+}
+
+fn env_name(channel: &Value, key: &str, default: &str) -> String {
+    string(&channel[key]).unwrap_or(default).to_owned()
+}
+
 #[derive(serde::Serialize)]
 pub struct Snapshot {
     pub revision: String,
@@ -183,6 +273,117 @@ impl Settings {
         number(&self.value["summary"]["deliveryBudgetMs"])
             .unwrap_or(0.0)
             .clamp(0.0, 30_000.0) as u64
+    }
+    pub fn webhook(&self) -> WebhookSettings {
+        let channel = &self.value["channels"]["webhook"];
+        WebhookSettings {
+            use_feishu_card: truthy(&channel["useFeishuCard"]),
+            use_feishu_card_env: env_name(channel, "useFeishuCardEnv", "WEBHOOK_USE_FEISHU_CARD"),
+            include_output_when_summary: truthy(&channel["includeOutputWhenSummary"]),
+            include_output_when_summary_env: env_name(
+                channel,
+                "includeOutputWhenSummaryEnv",
+                "WEBHOOK_INCLUDE_OUTPUT_WHEN_SUMMARY",
+            ),
+            output_max_length: number(&channel["outputMaxLength"]),
+            output_max_length_env: env_name(
+                channel,
+                "outputMaxLengthEnv",
+                "WEBHOOK_OUTPUT_MAX_LENGTH",
+            ),
+            card_template_path: string(&channel["cardTemplatePath"]).map(str::to_owned),
+            ding_talk_text: channel["dingTalkFormat"] == "text",
+            delivery_timeout_ms: number(&channel["deliveryTimeoutMs"]),
+            timeout_ms: number(&channel["timeoutMs"]),
+        }
+    }
+    pub fn telegram(&self) -> TelegramSettings {
+        let channel = &self.value["channels"]["telegram"];
+        TelegramSettings {
+            bot_token: string(&channel["botToken"]).map(str::to_owned),
+            chat_id: string(&channel["chatId"]).map(str::to_owned),
+            bot_token_env: env_name(channel, "botTokenEnv", "TELEGRAM_BOT_TOKEN"),
+            chat_id_env: env_name(channel, "chatIdEnv", "TELEGRAM_CHAT_ID"),
+            proxy_url: string(&channel["proxyUrl"]).map(str::to_owned),
+            proxy_env_candidates: channel["proxyEnvCandidates"]
+                .as_array()
+                .map(|names| {
+                    names
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            api_url: string(&channel["apiUrl"]).map(str::to_owned),
+            timeout_ms: number(&channel["timeoutMs"]),
+        }
+    }
+    pub fn email(&self) -> EmailSettings {
+        let channel = &self.value["channels"]["email"];
+        EmailSettings {
+            host: string(&channel["host"]).map(str::to_owned),
+            host_env: env_name(channel, "hostEnv", "EMAIL_HOST"),
+            port: number(&channel["port"]).map(|port| port as u16),
+            port_env: env_name(channel, "portEnv", "EMAIL_PORT"),
+            secure: channel["secure"].as_bool(),
+            secure_env: env_name(channel, "secureEnv", "EMAIL_SECURE"),
+            user: string(&channel["user"]).map(str::to_owned),
+            user_env: env_name(channel, "userEnv", "EMAIL_USER"),
+            pass: string(&channel["pass"]).map(str::to_owned),
+            pass_env: env_name(channel, "passEnv", "EMAIL_PASS"),
+            from: string(&channel["from"]).map(str::to_owned),
+            from_env: env_name(channel, "fromEnv", "EMAIL_FROM"),
+            to: string(&channel["to"]).map(str::to_owned),
+            to_env: env_name(channel, "toEnv", "EMAIL_TO"),
+            start_tls: channel["startTls"].as_str().map(str::to_owned),
+            timeout_ms: number(&channel["timeoutMs"]),
+        }
+    }
+    pub fn gotify(&self) -> GotifySettings {
+        let channel = &self.value["channels"]["gotify"];
+        let priority = &channel["priority"];
+        GotifySettings {
+            url: string(&channel["url"]).map(str::to_owned),
+            url_env: env_name(channel, "urlEnv", "GOTIFY_URL"),
+            app_token: string(&channel["appToken"]).map(str::to_owned),
+            app_token_env: env_name(channel, "appTokenEnv", "GOTIFY_APP_TOKEN"),
+            complete_priority: priority["complete"].as_i64().unwrap_or(5),
+            confirm_priority: priority["confirm"].as_i64().unwrap_or(8),
+            error_priority: priority["error"].as_i64().unwrap_or(10),
+            timeout_ms: number(&channel["timeoutMs"]),
+        }
+    }
+    pub fn desktop(&self) -> DesktopSettings {
+        let channel = &self.value["channels"]["desktop"];
+        DesktopSettings {
+            balloon_ms: number(&channel["balloonMs"]),
+            app_user_model_id: string(&channel["appUserModelId"]).map(str::to_owned),
+        }
+    }
+    pub fn sound(&self) -> SoundSettings {
+        let channel = &self.value["channels"]["sound"];
+        SoundSettings {
+            volume: number(&channel["volume"]),
+            fallback_beep: truthy(&channel["fallbackBeep"]),
+            use_custom: truthy(&channel["useCustom"]),
+            custom_path: string(&channel["customPath"]).map(str::to_owned),
+            tts: truthy(&channel["tts"]),
+        }
+    }
+    pub fn summary(&self) -> SummarySettings {
+        let summary = &self.value["summary"];
+        SummarySettings {
+            enabled: truthy(&summary["enabled"]),
+            provider: string(&summary["provider"]).map(str::to_owned),
+            api_url: string(&summary["apiUrl"]).map(str::to_owned),
+            api_key: string(&summary["apiKey"]).map(str::to_owned),
+            model: string(&summary["model"]).map(str::to_owned),
+            prompt: string(&summary["prompt"]).map(str::to_owned),
+            timeout_ms: number(&summary["timeoutMs"]),
+            max_tokens: number(&summary["maxTokens"]),
+            delivery_budget_ms: self.summary_delivery_budget_ms(),
+        }
     }
     pub fn source(&self, source: &str) -> &Value {
         &self.value["sources"][source]

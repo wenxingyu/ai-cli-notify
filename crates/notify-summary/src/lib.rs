@@ -1,5 +1,5 @@
 //! Optional model requests behind a bounded worker pool.
-use notify_config::{bool_text, number, string, truthy, Environment, Settings};
+use notify_config::{bool_text, Environment, Settings};
 use serde_json::{json, Value};
 use std::{
     io::{self, Read},
@@ -187,21 +187,28 @@ fn prepare(
     output: &str,
     context: &str,
 ) -> Result<Request, &'static str> {
-    let cfg = &settings.value()["summary"];
+    let cfg = settings.summary();
     if !env
         .get("SUMMARY_ENABLED")
         .and_then(bool_text)
-        .unwrap_or_else(|| truthy(&cfg["enabled"]))
+        .unwrap_or(cfg.enabled)
     {
         return Err("disabled");
     }
-    let get = |key: &str, variable: &str| env.nonempty(variable).or_else(|| string(&cfg[key]));
-    let url = get("apiUrl", "SUMMARY_API_URL");
-    let provider = Provider::select(get("provider", "SUMMARY_PROVIDER"), url);
+    let url = env.nonempty("SUMMARY_API_URL").or(cfg.api_url.as_deref());
+    let provider = Provider::select(
+        env.nonempty("SUMMARY_PROVIDER").or(cfg.provider.as_deref()),
+        url,
+    );
     let (base, default_model, _) = provider.defaults();
-    let model = get("model", "SUMMARY_MODEL").unwrap_or(default_model);
+    let model = env
+        .nonempty("SUMMARY_MODEL")
+        .or(cfg.model.as_deref())
+        .unwrap_or(default_model);
     let url = resolve_url(provider, url.unwrap_or(base), model).ok_or("invalid_request")?;
-    let key = get("apiKey", "SUMMARY_API_KEY")
+    let key = env
+        .nonempty("SUMMARY_API_KEY")
+        .or(cfg.api_key.as_deref())
         .unwrap_or_default()
         .to_owned();
     let google_key = provider == Provider::Google
@@ -211,24 +218,27 @@ fn prepare(
     if key.is_empty() && !google_key {
         return Err("missing_api_key");
     }
-    let numeric = |key: &str, var: &str, default: u64| {
+    let numeric = |var: &str, value: Option<f64>, default: u64| {
         env.nonempty(var)
             .and_then(|s| s.parse::<f64>().ok())
-            .or_else(|| number(&cfg[key]))
+            .or(value)
             .filter(|n| n.is_finite() && *n > 0.0)
             .map_or(default, |n| n as u64)
     };
-    let max_tokens = numeric("maxTokens", "SUMMARY_MAX_TOKENS", 200).clamp(1, 8192);
-    let timeout = match numeric("timeoutMs", "SUMMARY_TIMEOUT_MS", 30_000) {
+    let max_tokens = numeric("SUMMARY_MAX_TOKENS", cfg.max_tokens, 200).clamp(1, 8192);
+    let timeout = match numeric("SUMMARY_TIMEOUT_MS", cfg.timeout_ms, 30_000) {
         1200 | 15_000 => 30_000,
         value => value.clamp(200, 120_000),
     };
     let is_en = settings.ui().english();
-    let prompt = get("prompt", "SUMMARY_PROMPT").unwrap_or(if is_en {
-        "You are a technical assistant. Summarize the task and outcome in one short sentence (<=120 chars). Output only the summary."
-    } else {
-        "你是一个技术助手。请根据任务与执行结果生成一句简短中文摘要（100字以内），只输出摘要本身。"
-    });
+    let prompt = env
+        .nonempty("SUMMARY_PROMPT")
+        .or(cfg.prompt.as_deref())
+        .unwrap_or(if is_en {
+            "You are a technical assistant. Summarize the task and outcome in one short sentence (<=120 chars). Output only the summary."
+        } else {
+            "你是一个技术助手。请根据任务与执行结果生成一句简短中文摘要（100字以内），只输出摘要本身。"
+        });
     let fields = [
         ("Task", task, 200),
         ("User", user, 800),

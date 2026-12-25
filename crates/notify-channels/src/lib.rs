@@ -352,7 +352,7 @@ fn deliver_now(request: &DeliveryRequest) -> io::Result<Delivery> {
             )
         } else {
             let rendered = Rendered::new(note, None);
-            let budget = settings.summary_delivery_budget_ms();
+            let budget = settings.summary().delivery_budget_ms;
             let prepared = notify_summary::enqueue(
                 settings,
                 env,

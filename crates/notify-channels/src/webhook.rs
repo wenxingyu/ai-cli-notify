@@ -2,7 +2,7 @@ use super::{
     network::{self, Failure, Reply},
     Destination, Outcome, Rendered, Stage,
 };
-use notify_config::{bool_text, number, string, truthy, Environment, Settings};
+use notify_config::{bool_text, Environment, Settings};
 use notify_types::Notification;
 use regex::{Captures, Regex};
 use serde_json::{json, Value};
@@ -62,10 +62,9 @@ struct Options {
     template: Option<Value>,
 }
 impl Options {
-    fn new(cfg: &Settings, env: &Environment) -> Self {
-        let channel = &cfg.value()["channels"]["webhook"];
+    fn new(channel: &notify_config::WebhookSettings, env: &Environment) -> Self {
         let env_card = env
-            .nonempty(cfg.env_name("webhook", "useFeishuCardEnv", "WEBHOOK_USE_FEISHU_CARD"))
+            .nonempty(&channel.use_feishu_card_env)
             .or_else(|| env.nonempty("WEBHOOK_FORMAT"));
         let card = env_card
             .and_then(|value| match value.to_ascii_lowercase().as_str() {
@@ -73,24 +72,23 @@ impl Options {
                 "post" => Some(false),
                 _ => bool_text(value),
             })
-            .unwrap_or_else(|| truthy(&channel["useFeishuCard"]));
+            .unwrap_or(channel.use_feishu_card);
         let include_output = env
-            .nonempty(cfg.env_name(
-                "webhook",
-                "includeOutputWhenSummaryEnv",
-                "WEBHOOK_INCLUDE_OUTPUT_WHEN_SUMMARY",
-            ))
+            .nonempty(&channel.include_output_when_summary_env)
             .and_then(bool_text)
-            .unwrap_or_else(|| truthy(&channel["includeOutputWhenSummary"]));
+            .unwrap_or(channel.include_output_when_summary);
         let max_length = env
-            .nonempty(cfg.env_name("webhook", "outputMaxLengthEnv", "WEBHOOK_OUTPUT_MAX_LENGTH"))
+            .nonempty(&channel.output_max_length_env)
             .and_then(|n| n.parse::<f64>().ok())
-            .or_else(|| number(&channel["outputMaxLength"]))
+            .or(channel.output_max_length)
             .filter(|n| n.is_finite() && *n > 0.0)
             .unwrap_or(3000.0)
             .clamp(1.0, 64_000.0) as usize;
         let template = if card {
-            string(&channel["cardTemplatePath"]).and_then(load_template)
+            channel
+                .card_template_path
+                .as_deref()
+                .and_then(load_template)
         } else {
             None
         };
@@ -98,7 +96,7 @@ impl Options {
             card,
             include_output,
             max_length,
-            ding_text: channel["dingTalkFormat"] == "text",
+            ding_text: channel.ding_talk_text,
             template,
         }
     }
@@ -126,12 +124,14 @@ pub(super) fn send(
     if urls.is_empty() {
         return Outcome::failed("webhook", Stage::NotSent, "未配置WEBHOOK_URLS");
     }
-    let options = Options::new(cfg, env);
-    let window = number(&cfg.value()["channels"]["webhook"]["deliveryTimeoutMs"])
+    let channel = cfg.webhook();
+    let options = Options::new(&channel, env);
+    let window = channel
+        .delivery_timeout_ms
         .unwrap_or(45_000.0)
         .clamp(100.0, 120_000.0) as u64;
     let deadline = Instant::now() + Duration::from_millis(window);
-    let request_timeout = network::timeout(cfg, "webhook");
+    let request_timeout = network::timeout(channel.timeout_ms);
     let destinations: Vec<_> = urls
         .iter()
         .enumerate()
