@@ -2,7 +2,7 @@
 
 ## P4 当前实现
 
-CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的 `submit` 返回 `DeliveryTicket`，调用方可在其他工作完成后取结果。每进程最多 32 个待处理请求和 4 个正在分发的请求。单次请求的内置渠道并行运行，Webhook 同渠道按 URL 顺序发送。受限队列已满时返回 `WouldBlock`。P1 的持久化 Claim 覆盖整次投递。CLI、Daemon 与桌面测试共用 `notify-daemon::deliver_note` / `deliver_event` 完成 watch 确认门槛与投递，避免各入口重复策略判断。
+CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的 `submit` 返回 `DeliveryTicket`，调用方可在其他工作完成后取结果。每进程最多 32 个待处理请求和 4 个正在分发的请求。单次请求的内置渠道并行运行，Webhook 同渠道按 URL 顺序发送。受限队列已满时返回 `WouldBlock`。P1 的持久化 Claim 覆盖整次投递。CLI、Daemon 与桌面测试共用 `notify-daemon::deliver_note` / `deliver_event` 完成 watch 确认门槛与投递，避免各入口重复策略判断。Daemon 以 4 个有界投递 worker 并行消费 outbox；Standalone Watch 使用 2 个本地投递线程，避免单个慢渠道阻塞后续事件调度。
 
 | 层 | 行为 |
 | --- | --- |

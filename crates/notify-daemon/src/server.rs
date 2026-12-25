@@ -25,6 +25,7 @@ use std::{
 };
 
 const CLIENTS: usize = 8;
+const DELIVERY_WORKERS: usize = 4;
 const FRAME_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Deserialize)]
@@ -177,7 +178,7 @@ pub fn serve(profile: Profile) -> io::Result<()> {
                 connection(stream, shared);
             });
         }
-        for index in 0..2 {
+        for index in 0..DELIVERY_WORKERS {
             let shared = &shared;
             scope.spawn(move || delivery_worker(shared, index == 0));
         }

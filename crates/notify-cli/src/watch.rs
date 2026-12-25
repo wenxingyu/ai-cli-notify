@@ -9,7 +9,7 @@ use notify_types::{Notification, NotificationKind};
 use serde_json::json;
 use std::{
     io,
-    sync::mpsc,
+    sync::{mpsc, Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -41,11 +41,19 @@ pub fn run(runtime: &Runtime, args: WatchArgs) -> Result<()> {
     .map_err(io::Error::other)?;
     std::thread::scope(|threads| -> Result<()> {
         let (send, receive) = mpsc::sync_channel(256);
-        threads.spawn(|| {
-            for note in receive {
-                deliver(runtime, &logger, note);
-            }
-        });
+        let receive = Arc::new(Mutex::new(receive));
+        for _ in 0..2 {
+            let receive = Arc::clone(&receive);
+            let logger = &logger;
+            threads.spawn(move || loop {
+                let note = {
+                    let queue = receive.lock().unwrap_or_else(|error| error.into_inner());
+                    queue.recv()
+                };
+                let Ok(note) = note else { break };
+                deliver(runtime, logger, note);
+            });
+        }
         let mut driver = None;
         let mut registered = false;
         let mut attach_at = Instant::now();

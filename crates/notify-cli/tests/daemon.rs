@@ -726,3 +726,48 @@ fn idle_stats(pid: u64) -> Value {
 fn idle_stats(_: u64) -> Value {
     Value::Null
 }
+
+#[test]
+fn daemon_delivers_four_slow_jobs_concurrently() {
+    let (listener, url) = server();
+    let sandbox = Sandbox::new(Some(&url));
+    let _daemon = sandbox.spawn();
+    let mut client = Client::connect(&sandbox.endpoint(), Instant::now() + TIMEOUT).unwrap();
+    for index in 0..4 {
+        let job = job(format!("parallel-{index}"), &format!("parallel {index}"), 0);
+        let reply = submit(&mut client, &request(&job));
+        assert!(reply.success, "{reply:?}");
+    }
+    let mut streams = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while streams.len() < 4 {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+                streams.push(stream);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    Instant::now() < deadline,
+                    "only {} deliveries started concurrently",
+                    streams.len()
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("webhook accept failed: {error}"),
+        }
+    }
+    for mut stream in streams {
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+            .unwrap();
+    }
+    until(|| (sandbox.rpc("GetStatus", Value::Null)["pending"] == 0).then_some(()));
+    for index in 0..4 {
+        assert_eq!(
+            sandbox.receipt(&format!("parallel-{index}"))["status"],
+            "processed"
+        );
+    }
+}
