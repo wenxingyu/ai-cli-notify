@@ -23,6 +23,7 @@ jobs:
       - run: rustup update stable
       - run: cargo +stable fmt --all --check
       - run: cargo +stable test --locked --workspace
+      - run: cargo +stable bench --locked --no-run -p notify-core -p notify-watch
       - run: |
           $name = if ($IsWindows) { 'notify-hook.exe' } else { 'notify-hook' }
           $env:P2_NOTIFY_HOOK = (Resolve-Path "target/debug/$name").Path

@@ -50,4 +50,4 @@ npm run dist:mac
 npm run dist:linux
 ```
 
-Windows 支持 NSIS current-user 安装包及便携目录。macOS 支持 app/DMG，通用包可用 `npm run build:desktop -- --target universal-apple-darwin --bundles app,dmg`。Linux 支持 AppImage 与 deb。Tauri 依赖单独锁定，核心 workspace 的 CLI 构建不需要 WebView SDK。苹果和 Linux 真机所需的构建与运行验证范围见 [P6 验收报告](../migration/P6-acceptance-report.md)。
+Windows 支持 NSIS current-user 安装包及便携目录。macOS 支持 app/DMG，通用包可用 `npm run build:desktop -- --target universal-apple-darwin --bundles app,dmg`。Linux 支持 AppImage 与 deb。Tauri 依赖单独锁定，核心 workspace 的 CLI 构建不需要 WebView SDK；升级核心 crate 依赖后需同步 `src-tauri/Cargo.lock`（`cargo check --manifest-path src-tauri/Cargo.toml` 会按需更新）。苹果和 Linux 真机所需的构建与运行验证范围见 [P6 验收报告](../migration/P6-acceptance-report.md)。

@@ -46,4 +46,4 @@ flowchart TD
 | `notify-cli` | 参数、stdout/stderr、子进程包装、Standalone 和 Daemon 前端。 |
 | Tauri + React | 已有桌面页面、设置 revision、Watch 租约和平台窗口生命周期。 |
 
-Hook 在 Standalone 模式下由本次进程投递。在默认 Daemon 模式下，连接成功的 Hook 可在队列持久化后返回。系统通知最终呈现受 OS 权限控制。源日志跟随、入队和渠道响应各自有独立的性能指标。 [Core](core-engine.md) · [Watch](watch-engine.md) · [通知](notification.md) · [IPC](daemon-ipc.md) · [桌面](desktop-integration.md) · [P7 性能](../performance/README.md)
+Hook 在 Standalone 模式下由本次进程投递。在默认 Daemon 模式下，连接成功的 Hook 可在队列持久化后返回。系统通知最终呈现受 OS 权限控制。源日志跟随、入队和渠道响应各自有独立的性能指标。独立 `notify-hook` 兼容入口保留 `source-inbox` 与原始设置读取，属于冻结的 legacy 兼容路径；主路径由 `ai-reminder` 承担。 [Core](core-engine.md) · [Watch](watch-engine.md) · [通知](notification.md) · [IPC](daemon-ipc.md) · [桌面](desktop-integration.md) · [P7 性能](../performance/README.md)

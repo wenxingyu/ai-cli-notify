@@ -36,7 +36,7 @@ npm run dist:windows
 python tools/package-release.py artifacts/p7/release
 ```
 
-Windows 的 NSIS 同次 Build 生成便携所需的两份二进制，打包器从该输出组装 ZIP。独立生成便携目录也可执行 `npm run dist:portable`。
+Windows 的 NSIS 同次 Build 生成便携所需的两份二进制，打包器从该输出组装 ZIP。独立生成便携目录也可执行 `npm run dist:portable`。自定义模板 `src-tauri/windows/installer.nsi` 基于 tauri-bundler 2.8.1（tauri-cli 2.10.1）；升级 Tauri CLI 或 NSIS 工具链时需同步核对模板占位符，并回归托盘与 Daemon 运行中的升级/卸载流程。
 
 在对应的 macOS 宿主上可执行 `npm run dist:mac -- --target x86_64-apple-darwin` 或 `--target aarch64-apple-darwin`。分发到其他用户前需完成代码签名与公证。在对应 Linux 宿主执行 `npm run dist:linux`，安装 WebKitGTK 4.1 和对应 runner 的托盘及本机打包依赖。Windows ARM64 仍需核对 Tauri、WebView2 与 NSIS 工具链，Linux ARM64 仍需验证 AppImage/deb。 [桌面构建工作流](../../.github/workflows/p6-desktop.yml) · [平台验证结果](../migration/P7-release-report.md)
 
