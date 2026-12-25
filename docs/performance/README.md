@@ -79,8 +79,17 @@ Windows 11 Pro x64 build 26200 同主机复测（Python `subprocess`，环境变
 | --- | ---: | ---: | --- |
 | `cmd.exe /d /c exit` | 51.57 ms | 58.75 ms | 主机进程创建下限 |
 | `notify-hook.exe help`（1.26 MB） | 48.64 ms | 55.26 ms | 轻量二进制的启动参考 |
-| `ai-reminder.exe help`（10.52 MB） | 82.08–92.80 ms | 95.62–102.11 ms | 仅解析参数，不读配置或状态 |
+| `ai-reminder.exe help`（默认 opt-level 3，10.55 MB） | 84.25 ms | 99.52 ms | 仅解析参数，不读配置或状态 |
+| `ai-reminder.exe help`（opt-level `"s"`，8.25 MB） | 77.71 ms | 90.40 ms | 同代码，体积减少 21.8% |
 
-`tools/bench-p7-hook.py`（30 样本、5 预热、8 冷启动）结果为 standalone warm p50 114.15 ms、daemon warm p50 111.24 ms，仍高于 50 ms 目标。尝试 `[profile.release] lto = "thin"` 后二进制从 10,522,624 字节增至 10,723,840 字节，standalone warm p50 变为 115.91 ms、daemon warm 114.11 ms，无改善，已回退。
+同代码 Release profile 对照（`tools/bench-p7-hook.py`，30 样本、5 预热、8 冷启动）：
 
-结论：该主机单次 `CreateProcess` 基线已约 50 ms，`ai-reminder` 与轻量二进制的约 30–40 ms 差异主要与镜像大小/装载及主机防护扫描相关，不是通知逻辑本身。要在该环境达到 50 ms 全链路目标，需要独立轻量 Hook 前端或调整主机/扫描环境；后续改动应以同机 `cmd.exe` 基线归一化后对比。
+| 路径 | 默认 opt-level 3 p50 / p95 | opt-level `"s"` p50 / p95 |
+| --- | ---: | ---: |
+| standalone warm | 124.42 / 136.09 ms | 116.09 / 130.86 ms |
+| daemon warm | 109.97 / 122.65 ms | 100.41 / 114.35 ms |
+| standalone new profile | 163.73 / 173.52 ms | 159.95 / 217.58 ms |
+
+基于以上同机证据，根 workspace 保留 `[profile.release] opt-level = "s"`（主要面向启动与二进制体积，当前二进制 8,252,928 字节，`notify-hook` 1,035,776 字节）。另外尝试过 `lto = "thin"`：二进制从 10,522,624 字节增至 10,723,840 字节，standalone warm p50 115.91 ms、daemon warm 114.11 ms，无改善并已回退。
+
+结论：`opt-level = "s"` 带来约 7–9% 的启动/Hook 延迟改善，但 full hook p50 仍约 100–116 ms，高于 50 ms 目标。该主机单次 `CreateProcess` 基线已约 50 ms，`ai-reminder` 与轻量二进制的约 30–40 ms 差异主要与镜像大小/装载及主机防护扫描相关，不是通知逻辑本身。要在该环境达到 50 ms 全链路目标，需要独立轻量 Hook 前端或调整主机/扫描环境；后续改动应以同机 `cmd.exe` 基线归一化后对比。
