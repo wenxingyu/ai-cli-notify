@@ -223,9 +223,7 @@ fn prepare(
         1200 | 15_000 => 30_000,
         value => value.clamp(200, 120_000),
     };
-    let is_en = settings.value()["ui"]["language"]
-        .as_str()
-        .is_some_and(|v| v.to_ascii_lowercase().starts_with("en"));
+    let is_en = settings.ui().english();
     let prompt = get("prompt", "SUMMARY_PROMPT").unwrap_or(if is_en {
         "You are a technical assistant. Summarize the task and outcome in one short sentence (<=120 chars). Output only the summary."
     } else {

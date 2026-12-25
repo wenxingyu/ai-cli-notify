@@ -17,6 +17,51 @@ pub struct Settings {
     pub warning: Option<String>,
 }
 
+/// Typed view over `ui` settings used by runtime policy and platform code.
+/// The underlying JSON stays available for patching and unknown extensions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UiSettings {
+    pub language: Option<String>,
+    pub theme: Option<String>,
+    pub watch_only: bool,
+    pub confirm_alert_enabled: bool,
+    pub watch_log_retention_days: u64,
+    pub auto_focus_on_notify: bool,
+    pub focus_target: Option<String>,
+    pub force_maximize_on_focus: bool,
+}
+
+impl UiSettings {
+    pub fn english(&self) -> bool {
+        self.language
+            .as_deref()
+            .is_some_and(|lang| lang.to_ascii_lowercase().starts_with("en"))
+    }
+    pub fn theme_card(&self) -> Option<&str> {
+        self.theme
+            .as_deref()
+            .map(str::trim)
+            .filter(|theme| !theme.is_empty())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DaemonSettings {
+    pub mode: Option<String>,
+    pub standalone_fallback: bool,
+    pub watch_sources: Option<String>,
+}
+
+impl Default for DaemonSettings {
+    fn default() -> Self {
+        Self {
+            mode: None,
+            standalone_fallback: true,
+            watch_sources: None,
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
 pub struct Snapshot {
     pub revision: String,
@@ -112,6 +157,33 @@ impl Settings {
     pub fn value(&self) -> &Value {
         &self.value
     }
+    pub fn ui(&self) -> UiSettings {
+        let ui = &self.value["ui"];
+        let mode = &ui["notificationMode"];
+        UiSettings {
+            language: ui["language"].as_str().map(str::to_owned),
+            theme: ui["theme"].as_str().map(str::to_owned),
+            watch_only: truthy(mode) && mode != "hooks",
+            confirm_alert_enabled: ui["confirmAlert"]["enabled"].as_bool() == Some(true),
+            watch_log_retention_days: ui["watchLogRetentionDays"].as_u64().unwrap_or(7).max(1),
+            auto_focus_on_notify: ui["autoFocusOnNotify"].as_bool() == Some(true),
+            focus_target: ui["focusTarget"].as_str().map(str::to_owned),
+            force_maximize_on_focus: ui["forceMaximizeOnFocus"].as_bool() == Some(true),
+        }
+    }
+    pub fn daemon(&self) -> DaemonSettings {
+        let daemon = &self.value["daemon"];
+        DaemonSettings {
+            mode: daemon["mode"].as_str().map(str::to_owned),
+            standalone_fallback: daemon["standaloneFallback"].as_bool() != Some(false),
+            watch_sources: daemon["watchSources"].as_str().map(str::to_owned),
+        }
+    }
+    pub fn summary_delivery_budget_ms(&self) -> u64 {
+        number(&self.value["summary"]["deliveryBudgetMs"])
+            .unwrap_or(0.0)
+            .clamp(0.0, 30_000.0) as u64
+    }
     pub fn source(&self, source: &str) -> &Value {
         &self.value["sources"][source]
     }
@@ -137,8 +209,7 @@ impl Settings {
             && truthy(&self.source(source)["channels"][channel])
     }
     pub fn watch_only(&self) -> bool {
-        let value = &self.value["ui"]["notificationMode"];
-        truthy(value) && value != "hooks"
+        self.ui().watch_only
     }
     pub fn dedupe_ms(&self, env: &Environment) -> u64 {
         env.nonempty("NOTIFICATION_DEDUPE_MS")

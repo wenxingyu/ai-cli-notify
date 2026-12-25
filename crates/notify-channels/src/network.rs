@@ -199,9 +199,7 @@ fn gotify(
         .join("/message")
         .map_err(|_| Failure::config("Gotify URL 无效"))?;
     url.query_pairs_mut().append_pair("token", &token);
-    let en = cfg.value()["ui"]["language"]
-        .as_str()
-        .is_some_and(|v| v.to_ascii_lowercase().starts_with("en"));
+    let en = cfg.ui().english();
     let (key, default, suffix) = match note.kind {
         NotificationKind::Complete => ("complete", 5, ""),
         NotificationKind::Confirm => (

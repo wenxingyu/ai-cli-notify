@@ -29,7 +29,7 @@ pub fn run(runtime: &Runtime, args: WatchArgs) -> Result<()> {
         "RegisterSession",
         json!({"session_id":id,"watch":spec,"lease_ms":12000}),
     );
-    let managed = runtime.settings.value()["daemon"]["mode"] != "standalone";
+    let managed = runtime.settings.daemon().mode.as_deref() != Some("standalone");
     let logger = Logger {
         profile: &profile,
         quiet: flag(&args.quiet),
@@ -92,11 +92,6 @@ pub fn run(runtime: &Runtime, args: WatchArgs) -> Result<()> {
             });
             for event in watcher.step(Duration::from_secs(1), |message| logger.line(message)) {
                 if let Some(note) = Session::default().apply(&event) {
-                    if note.kind == NotificationKind::Confirm
-                        && runtime.settings.value()["ui"]["confirmAlert"]["enabled"] != true
-                    {
-                        continue;
-                    }
                     if send.send(note).is_err() {
                         return Ok(());
                     }

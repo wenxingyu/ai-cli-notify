@@ -140,9 +140,7 @@ fn encoded_powershell_script(script: &str) -> String {
 }
 
 fn desktop_english(settings: &Settings) -> bool {
-    settings.value()["ui"]["language"]
-        .as_str()
-        .is_some_and(|lang| lang.to_ascii_lowercase().starts_with("en"))
+    settings.ui().english()
 }
 
 fn is_claude_completion(note: &Notification) -> bool {
@@ -373,7 +371,7 @@ fn desktop(
         let _ = bridge;
         let card = DesktopCard::for_windows(note, settings);
         let focus = windows::FocusRequest::from_settings(settings, env, note.cwd.as_deref());
-        let dark = match settings.value()["ui"]["theme"].as_str() {
+        let dark = match settings.ui().theme.as_deref() {
             Some("dark") => true,
             Some("light") => false,
             _ => windows::dark_theme(),
@@ -597,10 +595,8 @@ fn windows_path(path: &str) -> String {
 }
 
 pub(super) fn card_theme(cfg: &Settings, env: &Environment) -> &'static str {
-    if let Some(configured) = env
-        .nonempty("FEISHU_CARD_THEME")
-        .or_else(|| string(&cfg.value()["ui"]["theme"]))
-    {
+    let ui = cfg.ui();
+    if let Some(configured) = env.nonempty("FEISHU_CARD_THEME").or(ui.theme_card()) {
         if configured.eq_ignore_ascii_case("dark") {
             return "dark";
         }

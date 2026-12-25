@@ -287,14 +287,13 @@ impl Runtime {
         skip_dedupe: bool,
         bridge: bool,
     ) -> Result<Delivery> {
-        Ok(delivery::deliver(
-            &self.settings,
-            &self.env,
-            &self.state,
+        Ok(notify_daemon::deliver_note(
+            &self.profile(),
             note,
             force,
             skip_dedupe,
             bridge && !self.json,
+            None,
         )?)
     }
     pub fn source_context(&self) -> InstallContext {
@@ -475,7 +474,7 @@ impl Runtime {
             return Ok(());
         }
         let event = notify_watch::core_event(normalized);
-        if self.settings.value()["daemon"]["mode"] != "standalone"
+        if self.settings.daemon().mode.as_deref() != Some("standalone")
             && matches!(
                 event.kind,
                 EventKind::TaskCompleted(_)

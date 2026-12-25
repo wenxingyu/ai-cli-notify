@@ -236,10 +236,7 @@ impl Logger<'_> {
         }
     }
     pub fn prune(&self) {
-        let days = self.profile.settings.value()["ui"]["watchLogRetentionDays"]
-            .as_u64()
-            .unwrap_or(7)
-            .max(1);
+        let days = self.profile.settings.ui().watch_log_retention_days;
         if let Ok(entries) = fs::read_dir(self.profile.paths.watch_logs()) {
             for entry in entries.filter_map(std::result::Result::ok) {
                 if notify_config::is_watch_log(&entry.file_name().to_string_lossy())

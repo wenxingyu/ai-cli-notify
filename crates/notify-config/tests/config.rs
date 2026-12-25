@@ -157,3 +157,63 @@ fn migration_saves_a_byte_backup_preserves_extensions_and_decodes_utf16() {
     assert!(Settings::save_patch(&picked, &process, Some(json!({"version":2}))).is_err());
     assert_eq!(std::fs::read(picked.settings()).unwrap(), b"damaged");
 }
+
+#[test]
+fn typed_views_preserve_legacy_coercion_and_defaults() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let process = Environment::default();
+    let picked = paths(sandbox.path(), &process, false);
+    file(
+        &picked.settings(),
+        serde_json::to_vec(&json!({
+            "version": 2,
+            "ui": {
+                "language": "EN-us",
+                "theme": " dark ",
+                "notificationMode": "watch",
+                "confirmAlert": {"enabled": true},
+                "watchLogRetentionDays": 0,
+                "autoFocusOnNotify": true,
+                "focusTarget": "vscode",
+                "forceMaximizeOnFocus": true
+            },
+            "daemon": {"mode": "managed", "standaloneFallback": false, "watchSources": "claude,codex"},
+            "summary": {"deliveryBudgetMs": "5000"}
+        }))
+        .unwrap(),
+    );
+    let settings = Settings::load(&picked, &process);
+    let ui = settings.ui();
+    assert!(ui.english());
+    assert_eq!(ui.theme.as_deref(), Some(" dark "));
+    assert_eq!(ui.theme_card(), Some("dark"));
+    assert!(ui.watch_only);
+    assert!(ui.confirm_alert_enabled);
+    assert_eq!(ui.watch_log_retention_days, 1);
+    assert!(ui.auto_focus_on_notify);
+    assert_eq!(ui.focus_target.as_deref(), Some("vscode"));
+    assert!(ui.force_maximize_on_focus);
+    let daemon = settings.daemon();
+    assert_eq!(daemon.mode.as_deref(), Some("managed"));
+    assert!(!daemon.standalone_fallback);
+    assert_eq!(daemon.watch_sources.as_deref(), Some("claude,codex"));
+    assert_eq!(settings.summary_delivery_budget_ms(), 5000);
+    assert!(settings.watch_only());
+
+    file(
+        &picked.settings(),
+        serde_json::to_vec(&json!({
+            "version": 2,
+            "ui": {"notificationMode": "hooks", "confirmAlert": {"enabled": "true"}},
+            "daemon": {"standaloneFallback": "false"}
+        }))
+        .unwrap(),
+    );
+    let settings = Settings::load(&picked, &process);
+    assert!(!settings.watch_only());
+    assert!(!settings.ui().confirm_alert_enabled);
+    assert!(settings.daemon().standalone_fallback);
+    assert_eq!(settings.ui().watch_log_retention_days, 7);
+    assert_eq!(settings.summary_delivery_budget_ms(), 0);
+    assert_eq!(settings.ui().theme, None);
+}

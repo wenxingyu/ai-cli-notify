@@ -110,7 +110,7 @@ impl Shared {
         let mut registry = self.registry.lock().expect("registry");
         registry.retain(|_, entry| entry.expires > now);
         let mut spec = Spec::default();
-        if let Some(sources) = profile.settings.value()["daemon"]["watchSources"].as_str() {
+        if let Some(sources) = profile.settings.daemon().watch_sources.as_deref() {
             spec.sources = Spec::sources(sources);
         }
         let mut active = registry

@@ -13,7 +13,7 @@ use notify_config::{Environment, Paths, Settings};
 use notify_core::Session;
 use notify_ipc::{Request, Response};
 use notify_state::Store;
-use notify_types::{now_ms, Event, EventKind, NotificationKind, Origin, Task};
+use notify_types::{now_ms, Event, EventKind, Notification, NotificationKind, Origin, Task};
 use serde_json::{json, Value};
 use std::{
     fs, io,
@@ -61,7 +61,7 @@ impl Profile {
     }
 
     pub fn fallback_enabled(&self) -> bool {
-        self.settings.value()["daemon"]["standaloneFallback"] != false
+        self.settings.daemon().standalone_fallback
     }
 
     pub fn request(&self, command: &str, payload: Value) -> io::Result<Response> {
@@ -255,32 +255,73 @@ fn preserve_hook(profile: &Profile, job: &Job, locally: bool) -> io::Result<Hook
     ))
 }
 
+/// Shared notification delivery path used by the daemon outbox, CLI runtime
+/// and desktop test command. Applies watch confirmation gating consistently.
+pub fn deliver_note(
+    profile: &Profile,
+    note: &Notification,
+    force: bool,
+    skip_dedupe: bool,
+    native_bridge: bool,
+    desktop_sink: Option<notify_channels::DesktopSink>,
+) -> io::Result<notify_channels::Delivery> {
+    if note.origin == Origin::Watch
+        && note.kind == NotificationKind::Confirm
+        && !profile.settings.ui().confirm_alert_enabled
+    {
+        return Ok(notify_channels::Delivery::skip(
+            "confirmation notifications disabled",
+        ));
+    }
+    notify_channels::submit(notify_channels::DeliveryRequest {
+        settings: profile.settings.clone(),
+        environment: profile.env.clone(),
+        state: Store::new(profile.paths.state()),
+        notification: note.clone(),
+        force,
+        skip_dedupe,
+        native_bridge,
+        desktop_sink,
+    })?
+    .wait()
+}
+
+/// Evaluate one normalized event with the per-event Core gate and deliver the
+/// resulting notification through the shared path.
+pub fn deliver_event(
+    profile: &Profile,
+    event: &Event,
+    force: bool,
+    skip_dedupe: bool,
+    desktop_sink: Option<notify_channels::DesktopSink>,
+) -> io::Result<notify_channels::Delivery> {
+    match Session::default().apply(event) {
+        Some(note) => deliver_note(profile, &note, force, skip_dedupe, false, desktop_sink),
+        None => Ok(notify_channels::Delivery::skip("no actionable event")),
+    }
+}
+
 fn deliver(
     profile: &Profile,
     job: &Job,
     desktop_sink: Option<notify_channels::DesktopSink>,
 ) -> io::Result<Value> {
-    let Some(note) = Session::default().apply(&job.event) else {
-        return Ok(json!({"skipped":true,"reason":"no actionable event"}));
+    let note = Session::default().apply(&job.event);
+    let watch_source = note
+        .as_ref()
+        .filter(|note| note.origin == Origin::Watch)
+        .map(|note| note.source.clone());
+    let report = match note {
+        Some(note) => deliver_note(
+            profile,
+            &note,
+            job.force,
+            job.skip_dedupe,
+            false,
+            desktop_sink,
+        )?,
+        None => notify_channels::Delivery::skip("no actionable event"),
     };
-    if note.origin == Origin::Watch
-        && note.kind == NotificationKind::Confirm
-        && profile.settings.value()["ui"]["confirmAlert"]["enabled"] != true
-    {
-        return Ok(json!({"skipped":true,"reason":"confirmation notifications disabled"}));
-    }
-    let watch_source = (note.origin == Origin::Watch).then(|| note.source.clone());
-    let report = notify_channels::submit(notify_channels::DeliveryRequest {
-        settings: profile.settings.clone(),
-        environment: profile.env.clone(),
-        state: Store::new(profile.paths.state()),
-        notification: note,
-        force: job.force,
-        skip_dedupe: job.skip_dedupe,
-        native_bridge: false,
-        desktop_sink,
-    })?
-    .wait()?;
     if let Some(source) = watch_source {
         let logger = watch::Logger {
             profile,
@@ -321,4 +362,75 @@ pub fn test_job(source: &str, title: String) -> Job {
         true,
         0,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile(root: &Path) -> Profile {
+        let env = Environment::default();
+        let paths = Paths::resolve(
+            root.to_path_buf(),
+            root.join("ai-reminder"),
+            root.to_path_buf(),
+            &env,
+            cfg!(target_os = "macos"),
+        );
+        Profile::new(
+            Paths {
+                data_dir: root.to_path_buf(),
+                ..paths
+            },
+            env,
+        )
+    }
+
+    #[test]
+    fn watch_confirmation_gate_is_shared_before_delivery() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("settings.json"),
+            serde_json::to_vec(&json!({
+                "version": 2,
+                "ui": {"confirmAlert": {"enabled": false}},
+                "channels": {"desktop": {"enabled": false}, "sound": {"enabled": false}}
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let profile = profile(root.path());
+        let note = Notification {
+            event_id: "evt".into(),
+            source: "codex".into(),
+            session_id: "session".into(),
+            turn_id: None,
+            cwd: None,
+            origin: Origin::Watch,
+            timestamp: 0,
+            kind: NotificationKind::Confirm,
+            task: Task::default(),
+        };
+        let report = deliver_note(&profile, &note, false, false, false, None).unwrap();
+        assert!(report.skipped);
+        assert_eq!(
+            report.reason.as_deref(),
+            Some("confirmation notifications disabled")
+        );
+        let ignored = deliver_event(
+            &profile,
+            &Event::new(
+                "codex",
+                "session",
+                Origin::Watch,
+                EventKind::TaskStarted(Task::default()),
+            ),
+            false,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(ignored.skipped);
+        assert_eq!(ignored.reason.as_deref(), Some("no actionable event"));
+    }
 }

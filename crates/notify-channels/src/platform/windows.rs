@@ -199,11 +199,11 @@ impl FocusRequest {
         env: &Environment,
         cwd: Option<&Path>,
     ) -> Option<Self> {
-        let ui = &settings.value()["ui"];
-        if ui["autoFocusOnNotify"] != true {
+        let ui = settings.ui();
+        if !ui.auto_focus_on_notify {
             return None;
         }
-        let (preferred, auto) = match ui["focusTarget"].as_str() {
+        let (preferred, auto) = match ui.focus_target.as_deref() {
             Some("vscode") => (Family::Editor, false),
             Some("terminal") => (Family::Terminal, false),
             _ => (
@@ -226,7 +226,7 @@ impl FocusRequest {
             preferred,
             auto,
             folder,
-            maximize: ui["forceMaximizeOnFocus"] == true,
+            maximize: ui.force_maximize_on_focus,
         })
     }
 

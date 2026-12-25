@@ -1,12 +1,10 @@
-use notify_channels::{DeliveryRequest, DesktopNotice, DesktopSink};
+use notify_channels::{DesktopNotice, DesktopSink};
 use notify_config::{Edit, Environment, Paths, Settings, Snapshot};
-use notify_core::Session;
 use notify_daemon::{successful, unavailable, Profile};
 use notify_sources::{
     adapter, adapters, mount_deepseek_desktop, HookStatus, InstallContext, Platform, SourceId,
     Transport,
 };
-use notify_state::Store;
 use notify_types::{now_ms, Event, EventKind, Origin, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -588,9 +586,6 @@ impl DesktopService {
             EventKind::TaskCompleted(task),
         );
         event.cwd = Some(profile.paths.cwd.clone());
-        let note = Session::default()
-            .apply(&event)
-            .expect("complete test notification");
         let desktop = Arc::new(Mutex::new(None));
         let desktop_sink = cfg!(target_os = "macos").then(|| {
             let desktop = desktop.clone();
@@ -599,18 +594,8 @@ impl DesktopService {
                 true
             }) as DesktopSink
         });
-        let ticket = notify_channels::submit(DeliveryRequest {
-            state: Store::new(profile.paths.state()),
-            settings: profile.settings,
-            environment: profile.env,
-            notification: note,
-            force: true,
-            skip_dedupe: true,
-            native_bridge: false,
-            desktop_sink,
-        })
-        .map_err(DesktopError::io)?;
-        let report = ticket.wait().map_err(DesktopError::io)?;
+        let report = notify_daemon::deliver_event(&profile, &event, true, true, desktop_sink)
+            .map_err(DesktopError::io)?;
         let native_desktop = desktop.lock().expect("native notice").take();
         Ok(TestResult {
             output: report.lines().join("\n"),
