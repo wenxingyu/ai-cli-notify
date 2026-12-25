@@ -1,8 +1,10 @@
 use super::{Outcome, Stage};
 use notify_config::{Environment, Settings};
 use notify_types::Notification;
-#[cfg(test)]
-use notify_types::{NotificationKind, Origin};
+#[cfg(any(not(windows), test))]
+use notify_types::NotificationKind;
+#[cfg(all(windows, test))]
+use notify_types::Origin;
 #[cfg(any(not(windows), test))]
 use std::path::PathBuf;
 use std::{path::Path, time::Duration};
@@ -13,7 +15,9 @@ use std::{
 };
 
 mod card;
-pub(super) use card::{desktop_titles, DesktopCard};
+pub(super) use card::desktop_titles;
+#[cfg(windows)]
+pub(super) use card::DesktopCard;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
