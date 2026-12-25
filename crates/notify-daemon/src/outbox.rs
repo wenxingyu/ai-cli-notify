@@ -81,11 +81,22 @@ impl Outbox {
             "PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS job(
                 id TEXT PRIMARY KEY, digest BLOB NOT NULL, body BLOB, ready INTEGER NOT NULL,
-                finished INTEGER, result TEXT);
+                finished INTEGER, result TEXT, attempts INTEGER NOT NULL DEFAULT 0);
             CREATE INDEX IF NOT EXISTS pending ON job(ready) WHERE finished IS NULL;
             CREATE INDEX IF NOT EXISTS finished ON job(finished) WHERE finished IS NOT NULL;",
         )
         .map_err(db_error)?;
+        let attempts: i64 = db
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('job') WHERE name='attempts'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+        if attempts == 0 {
+            db.execute_batch("ALTER TABLE job ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;")
+                .map_err(db_error)?;
+        }
         Ok(outbox)
     }
 
@@ -197,30 +208,50 @@ impl Outbox {
         let Some(_lock) = try_lock(&self.root.join(format!("delivery-{index}.lock")))? else {
             return Ok(None);
         };
-        let body: Option<Vec<u8>> = db
+        let row: Option<(Vec<u8>, i64)> = db
             .query_row(
-                "SELECT body FROM job WHERE id=?1 AND finished IS NULL AND ready<=?2",
+                "SELECT body, attempts FROM job WHERE id=?1 AND finished IS NULL AND ready<=?2",
                 params![id, now_ms() as i64],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
             .map_err(db_error)?;
-        let Some(body) = body else {
+        let Some((body, attempts)) = row else {
             return Ok(None);
         };
         let result = match serde_json::from_slice::<Job>(&body) {
             Ok(job) => match deliver(profile, &job, desktop_sink) {
                 Ok(report) => report,
-                Err(_) => {
+                Err(error) => {
+                    let delay = retry_delay_ms(attempts);
                     db.execute(
-                        "UPDATE job SET ready=?2 WHERE id=?1",
-                        params![id, now_ms().saturating_add(1000) as i64],
+                        "UPDATE job SET attempts=attempts+1, ready=?2 WHERE id=?1",
+                        params![id, now_ms().saturating_add(delay) as i64],
                     )
                     .map_err(db_error)?;
+                    crate::log::event(
+                        profile,
+                        "warn",
+                        "delivery_retry",
+                        json!({
+                            "event_id": id,
+                            "attempts": attempts + 1,
+                            "delay_ms": delay,
+                            "error_kind": format!("{:?}", error.kind()),
+                        }),
+                    );
                     return Ok(None);
                 }
             },
-            Err(_) => json!({"error":"INVALID_STORED_EVENT"}),
+            Err(_) => {
+                crate::log::event(
+                    profile,
+                    "error",
+                    "invalid_stored_event",
+                    json!({"event_id": id}),
+                );
+                json!({"error":"INVALID_STORED_EVENT"})
+            }
         };
         let serialized = serde_json::to_string(&result).map_err(io::Error::other)?;
         db.execute(
@@ -228,6 +259,18 @@ impl Outbox {
             params![id, now_ms() as i64, serialized],
         )
         .map_err(db_error)?;
+        let channels = result["results"].as_array();
+        crate::log::event(
+            profile,
+            "info",
+            "delivery_complete",
+            json!({
+                "event_id": id,
+                "skipped": result["skipped"].as_bool().unwrap_or(false),
+                "ok": channels.map(|items| items.iter().filter(|item| item["ok"] == true).count()).unwrap_or(0),
+                "failed": channels.map(|items| items.iter().filter(|item| item["ok"] != true).count()).unwrap_or(0),
+            }),
+        );
         Ok(Some(result))
     }
 
@@ -288,4 +331,124 @@ fn db_error(error: rusqlite::Error) -> io::Error {
         _ => io::ErrorKind::Other,
     };
     io::Error::new(kind, "daemon outbox operation failed")
+}
+
+fn retry_delay_ms(attempts: i64) -> u64 {
+    (1000_u64 << attempts.clamp(0, 5) as u32).min(60_000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Profile;
+    use notify_config::{Environment, Paths};
+    use notify_types::{now_ms, Event, EventKind, Origin, Task};
+
+    fn profile(root: &Path) -> Profile {
+        let env = Environment::default();
+        let paths = Paths::resolve(
+            root.to_path_buf(),
+            root.join("ai-reminder"),
+            root.to_path_buf(),
+            &env,
+            cfg!(target_os = "macos"),
+        );
+        Profile::new(
+            Paths {
+                data_dir: root.to_path_buf(),
+                ..paths
+            },
+            env,
+        )
+    }
+
+    #[test]
+    fn retry_delay_grows_with_a_cap() {
+        assert_eq!(retry_delay_ms(0), 1000);
+        assert_eq!(retry_delay_ms(1), 2000);
+        assert_eq!(retry_delay_ms(5), 32_000);
+        assert_eq!(retry_delay_ms(50), 32_000);
+    }
+
+    #[test]
+    fn opening_a_legacy_outbox_adds_the_attempts_column() {
+        let root = tempfile::tempdir().unwrap();
+        let daemon = root.path().join("daemon");
+        crate::private::ensure(&daemon).unwrap();
+        {
+            let db = Connection::open(daemon.join("outbox.sqlite3")).unwrap();
+            db.execute_batch(
+                "CREATE TABLE job(id TEXT PRIMARY KEY, digest BLOB NOT NULL, body BLOB,
+                    ready INTEGER NOT NULL, finished INTEGER, result TEXT);",
+            )
+            .unwrap();
+        }
+        let outbox = Outbox::open(&daemon).unwrap();
+        let db = outbox.connection().unwrap();
+        let columns: i64 = db
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('job') WHERE name='attempts'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(columns, 1);
+    }
+
+    #[test]
+    fn failed_delivery_backs_off_and_logs_without_secrets() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("settings.json"),
+            serde_json::to_vec(&json!({
+                "version": 2,
+                "sources": {"claude": {"enabled": true, "channels": {"webhook": true}}},
+                "channels": {
+                    "webhook": {"enabled": true, "urls": ["http://127.0.0.1:9/secret-token"]},
+                    "desktop": {"enabled": false},
+                    "sound": {"enabled": false}
+                },
+                "summary": {"enabled": false}
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let profile = profile(root.path());
+        // Make the state ledger unreadable so delivery fails before any channel runs.
+        std::fs::create_dir(root.path().join("state.json")).unwrap();
+        let outbox = Outbox::open(&profile.root()).unwrap();
+        let mut db = outbox.connection().unwrap();
+        let mut event = Event::new(
+            "claude",
+            "outbox-test",
+            Origin::Hook,
+            EventKind::TaskCompleted(Task {
+                title: "retry".into(),
+                ..Task::default()
+            }),
+        );
+        event.event_id = "retry-1".into();
+        let job = Job::new(event, false, false, 0);
+        assert_eq!(Outbox::enqueue(&mut db, &job).unwrap(), Admission::Accepted);
+        assert!(outbox
+            .process(&db, "retry-1", &profile, None)
+            .unwrap()
+            .is_none());
+        let (attempts, ready): (i64, i64) = db
+            .query_row(
+                "SELECT attempts, ready FROM job WHERE id='retry-1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(attempts, 1);
+        assert!(ready > now_ms() as i64);
+        let log = std::fs::read_to_string(profile.root().join("daemon.log")).unwrap();
+        assert!(!log.contains("secret-token"));
+        let entry: Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
+        assert_eq!(entry["event"], "delivery_retry");
+        assert_eq!(entry["event_id"], "retry-1");
+        assert_eq!(entry["attempts"], 1);
+        assert_eq!(entry["delay_ms"], 1000);
+    }
 }

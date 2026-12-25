@@ -1,5 +1,6 @@
 mod desktop;
 mod launch;
+mod log;
 mod outbox;
 mod private;
 mod server;

@@ -65,7 +65,7 @@ P2 `hello`、`event.ingest` 及原 camelCase 信封继续可用，旧事件 ID �
 
 `daemon.mode: "standalone"` 关闭自动接入，默认尝试已运行的 Daemon。`daemon.standaloneFallback` 默认开启。发送前发现端点缺失或版本不兼容时走 Standalone。发送后回执不确定时，将同一 Job 持久化，再由本地处理器或 Daemon 竞争同一分片进程锁。关闭 fallback 时，连接失败的事件留待服务恢复。权限校验失败直接报错。兼容 `notify-hook` 在同目录发现工作区 CLI 且 profile 配置已启用或曾启动 Daemon 时，使用工作区 CLI 的 P5 路径。
 
-待处理队列上限 4096，另保留 64 个本地补录槽。磁盘错误或上限耗尽时返回明确错误。已处理 ID 和脱敏结果保留 24 小时。Source 通知延时存入队列以便 Hook 尽快退出。重启恢复未处理任务，跨 Hook/Watch 继续使用 P4 指纹。远端接收和本地提交之间仍存在崩溃窗口，能否避免重发取决于 P4 Claim 和对端支持。显式跳过去重时，崩溃后的恢复重放可能重复发送。
+待处理队列上限 4096，另保留 64 个本地补录槽。磁盘错误或上限耗尽时返回明确错误。已处理 ID 和脱敏结果保留 24 小时。Source 通知延时存入队列以便 Hook 尽快退出。重启恢复未处理任务，跨 Hook/Watch 继续使用 P4 指纹。远端接收和本地提交之间仍存在崩溃窗口，能否避免重发取决于 P4 Claim 和对端支持。显式跳过去重时，崩溃后的恢复重放可能重复发送。投递内部错误会按 `attempts` 做 1 秒到 32 秒的退避重试，并以 JSON 行写入 `daemon.log`（`delivery_retry` / `delivery_complete` / `invalid_stored_event`），仅包含 `event_id`、计数与错误类别，不记录 URL 或凭据。
 
 ## 统一 Watch
 
