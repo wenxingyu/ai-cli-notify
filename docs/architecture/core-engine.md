@@ -34,4 +34,4 @@ Codex 明确完成优先于推断，等待 token grace 并保留后续显式信�
 
 保留原 Source 的键算法和命名空间，Codex session+turn，Gemini Session scope+内容，DeepSeek session+turn，Grok session+prompt，Antigravity conversation+本次调用，ZCode 起点+回合身份，其它路径用规范化短文本+cwd。测试直通 `--skip-dedupe` 独立处理。去重、per-turn 完成标记与确认状态分别建模。
 
-Daemon 使用 SQLite outbox（WAL、`synchronous=FULL`）按事件 ID 和内容摘要持久化待投递任务与结果；CLI 与渠道侧使用 `state.json`（文件锁、备份与损坏归档）保存旧任务计时、成功账本与跨进程投递 Claim。崩溃恢复按未完成投递任务与释放的 Claim 重放。外部服务确认与本地提交之间存在结果不明窗口，记录状态并在兼容策略下决策重试。旧 `state.json` 仅迁移可判定有效的任务和去重窗口；Hook 不共享无锁 JSON 写入。
+Daemon 使用 SQLite outbox（WAL、`synchronous=FULL`）按事件 ID 和内容摘要持久化待投递任务与结果；CLI 与渠道侧使用 `state.sqlite3` 保存成功去重账本（首次访问从旧 `state.json` 导入），旧 `state.json` 仅保留 `start`/`stop` 任务计时和未知扩展字段。跨进程 Claim 使用固定分片文件锁覆盖发送窗口。崩溃恢复按未完成投递任务与释放的 Claim 重放。外部服务确认与本地提交之间存在结果不明窗口，记录状态并在兼容策略下决策重试。Hook 不共享无锁 JSON 写入。

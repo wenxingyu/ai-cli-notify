@@ -55,7 +55,7 @@
 | 文件 | 约定 |
 | --- | --- |
 | 数据根 | override 用 Node path.resolve，其后 APPDATA/ai-cli-complete-notify，再 ~/.ai-cli-complete-notify。Tauri 保留原始相对 override，使用 USERPROFILE/HOME 回退 |
-| `settings.json/.env/.env.example/state.json` | 设置、敏感 ENV、引导样例、任务/去重状态。`state.json` 为 `{tasks:{"source::cwd":{source,cwd,task,startedAt}},recentNotifications:[{fingerprint,timestamp,attemptToken?}]}` |
+| `settings.json/.env/.env.example/state.json` | 设置、敏感 ENV、引导样例、任务/去重状态。`state.json` 为 `{tasks:{"source::cwd":{source,cwd,task,startedAt}},recentNotifications:[{fingerprint,timestamp,attemptToken?}]}`；v2.21 去重账本迁移到 `state.sqlite3` 后旧文件保留任务计时与原始内容兼容。 |
 | `watch-logs/watch-YYYY-MM-DD.log` | 本地日期。按日期文件名查找 latest，文件 mtime 执行启动时清理 |
 | 数据目录的 `{codex,zcode,grok,antigravity}-timing/*.json` | 各 adapter 键与一次 Stop 时长冻结/匹配 |
 | `{codex,deepseek,grok,antigravity}-notification-claims/<hash>/` | 进程间所有权记录和成功标记；见 `codex-notification-claim.js` |

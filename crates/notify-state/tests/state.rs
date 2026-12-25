@@ -1,21 +1,34 @@
-use notify_state::{ClaimResult, Fingerprint, Store};
+use notify_state::{task_key, ClaimResult, Fingerprint, Store};
 use notify_types::now_ms;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs;
 
 #[test]
-fn atomic_primary_recovers_previous_state_and_archives_corruption() {
+fn damaged_primary_recovers_legacy_backup_and_archives_corruption() {
     let data = tempfile::tempdir().unwrap();
     let path = data.path().join("state.json");
-    let store = Store::new(path.clone());
-    store.start("claude", data.path(), "first", 1000).unwrap();
-    store.start("codex", data.path(), "second", 2000).unwrap();
+    let legacy = json!({
+        "tasks": {
+            task_key("claude", data.path()): {
+                "source": "claude",
+                "cwd": data.path(),
+                "task": "legacy task",
+                "startedAt": 1000,
+                "custom": true
+            }
+        }
+    });
     fs::write(&path, b"{damaged").unwrap();
-    let result = store.consume("claude", data.path()).unwrap().unwrap();
-    assert_eq!(result.started_at, 1000);
-    assert!(store.consume("codex", data.path()).unwrap().is_none());
-    let bytes = fs::read(&path).unwrap();
-    assert!(serde_json::from_slice::<Value>(&bytes).is_ok());
+    fs::write(
+        data.path().join("state.json.bak"),
+        serde_json::to_vec(&legacy).unwrap(),
+    )
+    .unwrap();
+    let store = Store::new(path.clone());
+    let task = store.consume("claude", data.path()).unwrap().unwrap();
+    assert_eq!(task.task, "legacy task");
+    assert_eq!(task.started_at, 1000);
+    assert_eq!(task.extensions["custom"], true);
     assert!(fs::read_dir(data.path()).unwrap().flatten().any(|entry| {
         entry
             .file_name()
@@ -24,6 +37,7 @@ fn atomic_primary_recovers_previous_state_and_archives_corruption() {
             && fs::read(entry.path()).unwrap() == b"{damaged"
     }));
 }
+
 #[test]
 fn failed_claim_releases_and_success_expires() {
     let data = tempfile::tempdir().unwrap();
@@ -39,7 +53,9 @@ fn failed_claim_releases_and_success_expires() {
     let now = now_ms();
     candidate.commit(now).unwrap();
     assert!(matches!(
-        store.claim(fp.clone(), 20_000).unwrap(),
+        Store::new(data.path().join("state.json"))
+            .claim(fp.clone(), 20_000)
+            .unwrap(),
         ClaimResult::Duplicate
     ));
     store.cleanup(now + 20_000, 20_000).unwrap();
@@ -48,20 +64,89 @@ fn failed_claim_releases_and_success_expires() {
         ClaimResult::Held(_)
     ));
 }
+
 #[test]
-fn legacy_core_session_fields_survive_state_rewrites() {
+fn legacy_state_migrates_once_and_preserves_original_file() {
     let data = tempfile::tempdir().unwrap();
     let path = data.path().join("state.json");
-    let legacy = serde_json::json!({
-        "coreSessions": {"sessions": {"codex": {"durable": {"phase": "completed"}}}}
+    let now = now_ms();
+    let legacy = json!({
+        "tasks": {
+            task_key("claude", data.path()): {
+                "source": "claude",
+                "cwd": data.path(),
+                "task": "legacy task",
+                "startedAt": 1000
+            }
+        },
+        "recentNotifications": [{
+            "fingerprint": "claude::::legacy result",
+            "timestamp": now,
+            "structured": true
+        }],
+        "coreSessions": {"sessions": {"codex": {"durable": {"phase": "completed"}}}},
+        "unknownTopLevel": {"keep": true}
     });
-    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let original = serde_json::to_vec(&legacy).unwrap();
+    fs::write(&path, &original).unwrap();
     let store = Store::new(path.clone());
-    store.start("claude", data.path(), "task", 1000).unwrap();
+    assert!(matches!(
+        store
+            .claim(
+                Fingerprint::new("claude", None, "legacy result", None).unwrap(),
+                60_000
+            )
+            .unwrap(),
+        ClaimResult::Duplicate
+    ));
+    let task = store.consume("claude", data.path()).unwrap().unwrap();
+    assert_eq!(task.task, "legacy task");
     let file: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(file["tasks"], json!({}));
     assert_eq!(
         file["coreSessions"]["sessions"]["codex"]["durable"]["phase"],
         "completed"
     );
-    assert_eq!(file["tasks"].as_object().unwrap().len(), 1);
+    assert_eq!(file["unknownTopLevel"]["keep"], true);
+    assert!(data.path().join("state.sqlite3").is_file());
+}
+
+#[test]
+fn legacy_unstructured_ledger_keeps_only_the_newest_200_entries() {
+    let data = tempfile::tempdir().unwrap();
+    let path = data.path().join("state.json");
+    let now = now_ms();
+    let entries: Vec<_> = (0..205)
+        .map(|index| {
+            json!({
+                "fingerprint": format!("claude::::entry {index}"),
+                "timestamp": now
+            })
+        })
+        .collect();
+    fs::write(
+        &path,
+        serde_json::to_vec(&json!({"recentNotifications": entries})).unwrap(),
+    )
+    .unwrap();
+    let store = Store::new(path);
+    store.cleanup(now, 60_000).unwrap();
+    assert!(matches!(
+        store
+            .claim(
+                Fingerprint::new("claude", None, "entry 0", None).unwrap(),
+                60_000
+            )
+            .unwrap(),
+        ClaimResult::Held(_)
+    ));
+    assert!(matches!(
+        store
+            .claim(
+                Fingerprint::new("claude", None, "entry 204", None).unwrap(),
+                60_000
+            )
+            .unwrap(),
+        ClaimResult::Duplicate
+    ));
 }

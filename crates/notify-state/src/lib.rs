@@ -1,16 +1,19 @@
 use notify_types::{now_ms, Notification};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    fs::File,
+    fs::{self, File},
     io,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 const LIMIT: u64 = 32 * 1024 * 1024;
 const LEGACY_LIMIT: usize = 200;
+const BUSY_TIMEOUT: Duration = Duration::from_millis(1000);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,15 +88,21 @@ impl Store {
         let owner = notify_storage::lock(&root.join(claim_lock_name(&fingerprint.key)))?;
         let now = clock();
         let window_ms = window_ms.max(1);
-        let duplicate = self.change(|state| {
-            let old_count = state.recent_notifications.len();
-            prune(&mut state.recent_notifications, now, window_ms);
-            let duplicate = state
-                .recent_notifications
-                .iter()
-                .any(|entry| entry.fingerprint == fingerprint.key);
-            Ok((duplicate, old_count != state.recent_notifications.len()))
-        })?;
+        let mut conn = self.connection()?;
+        let txn = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        prune_dedupe(&txn, now, window_ms)?;
+        let duplicate = txn
+            .query_row(
+                "SELECT 1 FROM dedupe WHERE fingerprint=?1",
+                [&fingerprint.key],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(db_error)?
+            .is_some();
+        txn.commit().map_err(db_error)?;
         Ok(if duplicate {
             ClaimResult::Duplicate
         } else {
@@ -106,11 +115,12 @@ impl Store {
         })
     }
     pub fn cleanup(&self, now: u64, window_ms: u64) -> io::Result<()> {
-        self.change(|state| {
-            let previous = state.recent_notifications.len();
-            prune(&mut state.recent_notifications, now, window_ms);
-            Ok(((), previous != state.recent_notifications.len()))
-        })
+        let mut conn = self.connection()?;
+        let txn = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        prune_dedupe(&txn, now, window_ms)?;
+        txn.commit().map_err(db_error)
     }
 
     fn change<T>(
@@ -141,46 +151,162 @@ impl Store {
                 match notify_storage::create(&damaged_copy, main.as_deref().expect("damaged bytes"))
                 {
                     Ok(()) => (),
-                    Err(e)
-                        if e.kind() == io::ErrorKind::AlreadyExists
+                    Err(error)
+                        if error.kind() == io::ErrorKind::AlreadyExists
                             && notify_storage::read(&damaged_copy, LIMIT)?.as_deref()
                                 == main.as_deref() => {}
-                    Err(e) => return Err(e),
+                    Err(error) => return Err(error),
                 }
             }
             if let Some(bytes) = previous {
                 notify_storage::write(&backup, &bytes)?;
             }
-            let output = serde_json::to_vec_pretty(&state)
-                .map_err(|e| notify_storage::invalid(e.to_string()))?;
+            let output = serde_json::to_vec_pretty(&state).map_err(invalid)?;
             notify_storage::write(&self.path, &output)?;
         }
         Ok(result)
     }
+
+    fn connection(&self) -> io::Result<Connection> {
+        let database = self.path.with_extension("sqlite3");
+        if let Some(parent) = database.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut conn = Connection::open(database).map_err(db_error)?;
+        conn.busy_timeout(BUSY_TIMEOUT).map_err(db_error)?;
+        conn.execute_batch("PRAGMA journal_mode=WAL;")
+            .map_err(db_error)?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(db_error)?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS dedupe(
+                fingerprint TEXT PRIMARY KEY, structured INTEGER NOT NULL, timestamp INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .map_err(db_error)?;
+        self.import_legacy(&mut conn)?;
+        Ok(conn)
+    }
+
+    fn import_legacy(&self, conn: &mut Connection) -> io::Result<()> {
+        let migrated = conn
+            .query_row("SELECT 1 FROM meta WHERE key='legacy_imported'", [], |_| {
+                Ok(())
+            })
+            .optional()
+            .map_err(db_error)?
+            .is_some();
+        if migrated {
+            return Ok(());
+        }
+        let legacy = match load_legacy_state(&self.path) {
+            Ok(state) => state,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        let txn = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let migrated = txn
+            .query_row("SELECT 1 FROM meta WHERE key='legacy_imported'", [], |_| {
+                Ok(())
+            })
+            .optional()
+            .map_err(db_error)?
+            .is_some();
+        if !migrated {
+            if let Some(state) = legacy {
+                for recent in &state.recent_notifications {
+                    txn.execute(
+                        "INSERT OR REPLACE INTO dedupe(fingerprint,structured,timestamp) VALUES(?1,?2,?3)",
+                        params![
+                            recent.fingerprint,
+                            recent.structured as i64,
+                            to_i64(recent.timestamp)
+                        ],
+                    )
+                    .map_err(db_error)?;
+                }
+            }
+            txn.execute(
+                "INSERT INTO meta(key,value) VALUES('legacy_imported',?1)",
+                params![now_ms().to_string()],
+            )
+            .map_err(db_error)?;
+        }
+        txn.commit().map_err(db_error)
+    }
+}
+
+fn load_legacy_state(path: &Path) -> io::Result<Option<DiskState>> {
+    let backup = notify_storage::sibling(path, ".bak")?;
+    let main = notify_storage::read(path, LIMIT)?;
+    match main {
+        Some(bytes) => match decode(&bytes) {
+            Ok(state) => Ok(Some(state)),
+            Err(error) => {
+                let recovered = notify_storage::read(&backup, LIMIT)?.ok_or(error)?;
+                let state = decode(&recovered)?;
+                let damaged_copy =
+                    notify_storage::sibling(path, &format!(".corrupt-{}", now_ms()))?;
+                match notify_storage::create(&damaged_copy, &bytes) {
+                    Ok(()) => (),
+                    Err(error)
+                        if error.kind() == io::ErrorKind::AlreadyExists
+                            && notify_storage::read(&damaged_copy, LIMIT)?.as_deref()
+                                == Some(bytes.as_slice()) => {}
+                    Err(error) => return Err(error),
+                }
+                Ok(Some(state))
+            }
+        },
+        None => notify_storage::read(&backup, LIMIT)?
+            .map(|bytes| decode(&bytes))
+            .transpose(),
+    }
 }
 
 fn decode(raw: &[u8]) -> io::Result<DiskState> {
-    serde_json::from_slice(raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(raw))
-        .map_err(|error| notify_storage::invalid(error.to_string()))
+    serde_json::from_slice(raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(raw)).map_err(invalid)
 }
+
 pub fn task_key(source: &str, cwd: &Path) -> String {
     format!("{source}::{}", cwd.display())
 }
-fn prune(recent: &mut Vec<Recent>, now: u64, window_ms: u64) {
-    recent.retain(|entry| now.saturating_sub(entry.timestamp) < window_ms);
-    let mut remaining = recent
-        .iter()
-        .filter(|entry| !entry.structured)
-        .count()
-        .saturating_sub(LEGACY_LIMIT);
-    recent.retain(|entry| {
-        if !entry.structured && remaining != 0 {
-            remaining -= 1;
-            false
-        } else {
-            true
+
+fn prune_dedupe(conn: &Connection, now: u64, window_ms: u64) -> io::Result<()> {
+    if let Some(threshold) = now.checked_sub(window_ms) {
+        conn.execute(
+            "DELETE FROM dedupe WHERE timestamp <= ?1",
+            params![to_i64(threshold)],
+        )
+        .map_err(db_error)?;
+    }
+    conn.execute(
+        "DELETE FROM dedupe WHERE structured=0 AND rowid NOT IN (
+            SELECT rowid FROM dedupe WHERE structured=0 ORDER BY rowid DESC LIMIT ?1)",
+        params![LEGACY_LIMIT as i64],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
+fn to_i64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+fn invalid(error: impl std::fmt::Display) -> io::Error {
+    notify_storage::invalid(error.to_string())
+}
+
+fn db_error(error: rusqlite::Error) -> io::Error {
+    let kind = match error.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
+            io::ErrorKind::WouldBlock
         }
-    });
+        _ => io::ErrorKind::Other,
+    };
+    io::Error::new(kind, "notification state operation failed")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -235,17 +361,26 @@ pub struct Claim {
 }
 impl Claim {
     pub fn commit(self, now: u64) -> io::Result<()> {
-        self.store.change(|state| {
-            prune(&mut state.recent_notifications, now, self.window_ms);
-            state.recent_notifications.push(Recent {
-                fingerprint: self.fingerprint.key,
-                structured: self.fingerprint.structured,
-                timestamp: now,
-                extra: BTreeMap::new(),
-            });
-            prune(&mut state.recent_notifications, now, self.window_ms);
-            Ok(((), true))
-        })
+        let Claim {
+            _owner,
+            store,
+            fingerprint,
+            window_ms,
+        } = self;
+        let mut conn = store.connection()?;
+        let txn = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        prune_dedupe(&txn, now, window_ms)?;
+        txn.execute(
+            "INSERT OR REPLACE INTO dedupe(fingerprint,structured,timestamp) VALUES(?1,?2,?3)",
+            params![fingerprint.key, fingerprint.structured as i64, to_i64(now)],
+        )
+        .map_err(db_error)?;
+        prune_dedupe(&txn, now, window_ms)?;
+        txn.commit().map_err(db_error)?;
+        drop(_owner);
+        Ok(())
     }
     pub fn release(self) {
         drop(self);
