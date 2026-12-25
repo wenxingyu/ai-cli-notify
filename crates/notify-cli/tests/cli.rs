@@ -85,6 +85,39 @@ fn code(output: &Output, expected: i32) {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_popup_renders_without_optional_text() {
+    let sandbox = Sandbox::new();
+    let notice = json!({
+        "card": {
+            "heading": "Test notification", "context": "Claude", "english": true,
+            "result": "", "prompt": "", "duration": ""
+        },
+        "claude": true, "dark": false, "target": null
+    });
+    let mut child = sandbox.spawn(
+        &["--internal-desktop-popup"],
+        &serde_json::to_vec(&notice).unwrap(),
+    );
+    let mut stdout = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut ready = [0];
+        let _ = send.send(stdout.read_exact(&mut ready).map(|()| ready));
+    });
+    let ready = receive.recv_timeout(Duration::from_secs(10));
+    let _ = child.kill();
+    let status = child.wait().unwrap();
+    reader.join().unwrap();
+    assert_eq!(
+        ready.expect("popup startup timed out").unwrap_or([0]),
+        *b"1",
+        "popup exited with {status}"
+    );
+}
+
 struct Server {
     listener: TcpListener,
 }

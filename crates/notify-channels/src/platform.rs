@@ -3,15 +3,19 @@ use notify_config::{number, string, truthy, Environment, Settings};
 use notify_core::format_duration;
 use notify_types::{Notification, NotificationKind, Origin};
 use regex::{Captures, Regex};
+#[cfg(any(not(windows), test))]
+use std::path::PathBuf;
+use std::{path::Path, sync::OnceLock, time::Duration};
+#[cfg(not(windows))]
 use std::{
-    path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::OnceLock,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub use windows::run_windows_popup;
 
 pub(super) fn available(channel: &str, env: &Environment) -> bool {
     if cfg!(any(windows, target_os = "macos")) || wsl(env) {
@@ -71,6 +75,7 @@ pub(super) fn send(
     }
 }
 
+#[cfg(not(windows))]
 fn run(command: &mut Command, timeout: Duration) -> Result<(), Problem> {
     let mut child = command
         .stdin(Stdio::null())
@@ -99,10 +104,12 @@ fn run(command: &mut Command, timeout: Duration) -> Result<(), Problem> {
     }
 }
 
+#[cfg(not(windows))]
 fn ps_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''").replace('\0', ""))
 }
 
+#[cfg(not(windows))]
 fn powershell(env: &Environment, script: &str) -> Command {
     let program = if wsl(env) {
         let installed =
@@ -118,14 +125,10 @@ fn powershell(env: &Environment, script: &str) -> Command {
     let encoded = encoded_powershell_script(script);
     let mut command = Command::new(program);
     command.args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
     command
 }
 
+#[cfg(not(windows))]
 fn encoded_powershell_script(script: &str) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(
@@ -207,6 +210,7 @@ pub(super) fn desktop_titles(settings: &Settings, note: &Notification) -> (Strin
 }
 
 #[derive(serde::Serialize)]
+#[cfg_attr(windows, derive(serde::Deserialize))]
 struct DesktopCard {
     heading: String,
     context: String,
@@ -477,9 +481,12 @@ fn sound(settings: &Settings, env: &Environment, title: &str) -> Result<(), Prob
         return beep(env);
     }
     let title: String = title.chars().take(200).collect();
+    #[cfg(windows)]
+    let result = windows::speak(&title, volume, timeout);
+    #[cfg(not(windows))]
     let result = if cfg!(target_os = "macos") {
         run(Command::new("/usr/bin/say").args(["--", &title]), timeout)
-    } else if cfg!(windows) || wsl(env) {
+    } else if wsl(env) {
         run(&mut powershell(env, &format!(
             "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Speech; $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; try {{ $voice.Volume = {volume}; $voice.Speak({}) }} finally {{ $voice.Dispose() }}", ps_literal(&title)
         )), timeout)
@@ -551,19 +558,27 @@ try {{
 }
 
 fn beep(env: &Environment) -> Result<(), Problem> {
-    let timeout = Duration::from_secs(3);
-    if cfg!(target_os = "macos") {
-        run(
-            Command::new("/usr/bin/osascript").args(["-e", "beep 1"]),
-            timeout,
-        )
-    } else if cfg!(windows) || wsl(env) {
-        run(&mut powershell(env, "[Console]::Beep(800, 350)"), timeout)
-    } else {
-        run(
-            Command::new("canberra-gtk-play").args(["-i", "bell"]),
-            timeout,
-        )
+    #[cfg(windows)]
+    {
+        let _ = env;
+        windows::beep()
+    }
+    #[cfg(not(windows))]
+    {
+        let timeout = Duration::from_secs(3);
+        if cfg!(target_os = "macos") {
+            run(
+                Command::new("/usr/bin/osascript").args(["-e", "beep 1"]),
+                timeout,
+            )
+        } else if wsl(env) {
+            run(&mut powershell(env, "[Console]::Beep(800, 350)"), timeout)
+        } else {
+            run(
+                Command::new("canberra-gtk-play").args(["-i", "bell"]),
+                timeout,
+            )
+        }
     }
 }
 

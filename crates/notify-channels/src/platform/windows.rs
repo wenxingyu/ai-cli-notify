@@ -1,5 +1,8 @@
-use super::{encoded_powershell_script, DesktopCard, Problem};
-use base64::Engine;
+mod popup;
+
+pub use popup::run_windows_popup;
+
+use super::{DesktopCard, Problem};
 use notify_config::{Environment, Settings};
 use std::{
     io::{self, Read, Write},
@@ -7,7 +10,7 @@ use std::{
         ffi::OsStrExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
-    path::{Path, PathBuf},
+    path::Path,
     ptr::{null, null_mut},
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -16,16 +19,20 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, SetHandleInformation, HANDLE_FLAG_INHERIT, HWND, LPARAM},
+    Foundation::{
+        CloseHandle, GetLastError, SetHandleInformation, ERROR_ACCESS_DENIED, HANDLE_FLAG_INHERIT,
+        HWND, LPARAM, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    },
     Media::Multimedia::mciSendStringW,
     System::{
+        Diagnostics::Debug::Beep,
         Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD},
         Threading::{
             CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
             OpenProcess, QueryFullProcessImageNameW, TerminateProcess, UpdateProcThreadAttribute,
-            CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION,
-            PROCESS_QUERY_LIMITED_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-            STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            WaitForSingleObject, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT,
+            PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW,
         },
     },
     UI::WindowsAndMessaging::{
@@ -47,27 +54,19 @@ pub(super) fn persistent_popup(
         let window = focus.target()?;
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(window, &mut pid) };
-        Some(serde_json::json!({"handle": window as isize, "pid": pid, "maximize": focus.maximize}))
+        Some(popup::Workspace {
+            handle: window as isize,
+            pid,
+            maximize: focus.maximize,
+        })
     });
-    let button = match (target.is_some(), card.english) {
-        (true, true) => "Return to workspace",
-        (true, false) => "返回工作区",
-        (false, true) => "Dismiss",
-        (false, false) => "知道了",
-    };
-    let claude = source == "claude";
-    let payload = serde_json::json!({
-        "title": card.title(),
-        "card": card,
-        "button": button,
-        "dark": dark,
-        "target": target,
-        "layout": include_str!("persistent-popup.xaml"),
-        "claudeLogo": claude.then(|| include_str!("../../../../src-ui/assets/sources/claude-color.svg")),
-        "appLogo": (!claude).then(|| base64::engine::general_purpose::STANDARD.encode(
-            include_bytes!("../../../../src-tauri/icons/32x32.png")
-        ))
-    });
+    let payload = serde_json::to_vec(&popup::Notice {
+        card,
+        claude: source == "claude",
+        dark,
+        target,
+    })
+    .map_err(|_| Problem::Failed)?;
     let (child_input, mut input) = io::pipe().map_err(|_| Problem::Unavailable)?;
     let (mut ready, child_output) = io::pipe().map_err(|_| Problem::Unavailable)?;
     let stderr = std::fs::OpenOptions::new()
@@ -79,15 +78,14 @@ pub(super) fn persistent_popup(
     let (send, receive) = mpsc::sync_channel(1);
     // The popup outlives a standalone Hook command. Only its startup is part of delivery.
     let worker = std::thread::Builder::new().spawn(move || {
-        let written = input.write_all(payload.to_string().as_bytes()).is_ok();
+        let written = input.write_all(&payload).is_ok();
         drop(input);
         let mut status = [0];
         let shown = written && ready.read_exact(&mut status).is_ok() && status == *b"1";
         let _ = send.send(shown);
     });
     let result = match worker {
-        // A cold WPF startup can take more than ten seconds on a busy host.
-        Ok(_) => match receive.recv_timeout(Duration::from_secs(20)) {
+        Ok(_) => match receive.recv_timeout(Duration::from_secs(5)) {
             Ok(true) => return Ok(()),
             Err(mpsc::RecvTimeoutError::Timeout) => Problem::Timeout,
             _ => Problem::Failed,
@@ -103,18 +101,21 @@ fn spawn_popup(
     output: &io::PipeWriter,
     stderr: &std::fs::File,
 ) -> Result<OwnedHandle, Problem> {
-    let system_root = std::env::var_os("SystemRoot").ok_or(Problem::Unavailable)?;
-    let powershell =
-        PathBuf::from(system_root).join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let application: Vec<_> = powershell
+    let executable = std::env::current_exe().map_err(|_| Problem::Unavailable)?;
+    // A persistent popup should not keep the task's working directory open.
+    let directory: Vec<_> = executable
+        .parent()
+        .ok_or(Problem::Unavailable)?
         .as_os_str()
         .encode_wide()
         .chain(Some(0))
         .collect();
-    let script = encoded_powershell_script(include_str!("persistent-popup.ps1"));
-    let mut command = wide(&format!(
-        "powershell.exe -NoProfile -NonInteractive -STA -EncodedCommand {script}"
-    ));
+    let application: Vec<_> = executable
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    let mut command = wide(&format!("ai-notify-popup {}", popup::MODE));
 
     // Inherit only the helper's own pipes. Inheriting the Hook's stdout pipe would
     // keep the caller waiting for EOF until someone closes the popup.
@@ -165,7 +166,7 @@ fn spawn_popup(
                 1,
                 CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
                 null(),
-                null(),
+                directory.as_ptr(),
                 &startup.StartupInfo,
                 &mut process,
             ) != 0;
@@ -336,6 +337,78 @@ pub(super) fn dark_theme() -> bool {
     result == 0 && value == 0
 }
 
+pub(super) fn beep() -> Result<(), Problem> {
+    if unsafe { Beep(800, 350) } == 0 {
+        return Err(match unsafe { GetLastError() } {
+            ERROR_ACCESS_DENIED => Problem::Denied,
+            _ => Problem::Failed,
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn speak(text: &str, volume: u32, timeout: Duration) -> Result<(), Problem> {
+    use ::windows::{
+        core::PCWSTR,
+        Win32::{
+            Media::Speech::{ISpVoice, SpVoice, SPF_ASYNC, SPF_IS_NOT_XML, SPF_PURGEBEFORESPEAK},
+            System::Com::{
+                CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+                COINIT_MULTITHREADED,
+            },
+        },
+    };
+
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() };
+        }
+    }
+
+    let start = Instant::now();
+    let text: Vec<_> = text
+        .encode_utf16()
+        .filter(|&unit| unit != 0)
+        .chain(Some(0))
+        .collect();
+    unsafe {
+        CoInitializeEx(None, COINIT_MULTITHREADED)
+            .ok()
+            .map_err(|_| Problem::Unavailable)?;
+        let _apartment = Apartment;
+        let voice: ISpVoice = CoCreateInstance(&SpVoice, None, CLSCTX_INPROC_SERVER)
+            .map_err(|_| Problem::Unavailable)?;
+        voice
+            .SetVolume(volume as u16)
+            .map_err(|_| Problem::Failed)?;
+        // Task titles are plain text, including titles starting with '<'.
+        voice
+            .Speak(
+                PCWSTR(text.as_ptr()),
+                (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32,
+                None,
+            )
+            .map_err(|_| Problem::Failed)?;
+        let ms = timeout.saturating_sub(start.elapsed()).as_millis() as u32;
+        // SAPI owns this event until the voice is released.
+        let result = WaitForSingleObject(voice.SpeakCompleteEvent().0, ms);
+        if result == WAIT_OBJECT_0 {
+            return Ok(());
+        }
+        let _ = voice.Speak(
+            PCWSTR::null(),
+            (SPF_ASYNC.0 | SPF_PURGEBEFORESPEAK.0) as u32,
+            None,
+        );
+        Err(if result == WAIT_TIMEOUT {
+            Problem::Timeout
+        } else {
+            Problem::Failed
+        })
+    }
+}
+
 pub(super) fn play_file(path: &Path, volume: u32, timeout: Duration) -> Result<(), Problem> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let absolute = std::path::absolute(path).map_err(|_| Problem::Failed)?;
@@ -344,19 +417,25 @@ pub(super) fn play_file(path: &Path, volume: u32, timeout: Duration) -> Result<(
         return Err(Problem::Failed);
     }
     let alias = format!("NotifyAudio{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    mci(&format!("open \"{path}\" alias {alias}"), None)?;
-    struct Media(String);
-    impl Drop for Media {
+    struct Media<'a>(&'a str);
+    impl Drop for Media<'_> {
         fn drop(&mut self) {
             let _ = mci(&format!("close {}", self.0), None);
         }
     }
-    let media = Media(alias);
+    let open = |device: &str| {
+        mci(&format!("open \"{path}\"{device} alias {alias}"), None)?;
+        Ok(Media(&alias))
+    };
+    let mut media = open("")?;
     if volume != 100 {
-        mci(
-            &format!("setaudio {} volume to {}", media.0, volume * 10),
-            None,
-        )?;
+        let set_volume = format!("setaudio {alias} volume to {}", volume * 10);
+        if mci(&set_volume, None).is_err() {
+            // The default waveform driver cannot set the volume of a WAV file.
+            drop(media);
+            media = open(" type mpegvideo")?;
+            mci(&set_volume, None)?;
+        }
     }
     mci(&format!("play {}", media.0), None)?;
     let deadline = Instant::now() + timeout;
