@@ -10,9 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::{
     fs,
-    io::{self, Read, Seek, SeekFrom},
-    path::{Path, PathBuf},
-    process::{Command, Stdio},
+    io,
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -21,6 +20,12 @@ use std::{
 };
 
 pub type Result<T> = std::result::Result<T, DesktopError>;
+
+mod log;
+mod open;
+
+use log::LogCursor;
+use open::{allowed_url, open_file, open_link};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,12 +164,6 @@ struct WatchSession {
     next_attempt: Option<Instant>,
     cursor: LogCursor,
     last_error: Option<&'static str>,
-}
-
-#[derive(Default)]
-struct LogCursor {
-    path: Option<PathBuf>,
-    offset: u64,
 }
 
 impl DesktopService {
@@ -691,114 +690,13 @@ fn hook_value(status: HookStatus) -> Value {
     Value::Object(map)
 }
 
-impl LogCursor {
-    fn read(&mut self, path: Option<PathBuf>) -> Vec<String> {
-        let Some(path) = path else {
-            return Vec::new();
-        };
-        let outcome = (|| -> io::Result<Vec<String>> {
-            let mut file = fs::File::open(&path)?;
-            let len = file.metadata()?.len();
-            if self.path.as_ref() != Some(&path) || self.offset > len {
-                self.offset = len.saturating_sub(64 * 1024);
-                self.path = Some(path);
-            }
-            file.seek(SeekFrom::Start(self.offset))?;
-            let mut bytes = Vec::new();
-            file.take(128 * 1024).read_to_end(&mut bytes)?;
-            let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n') else {
-                if bytes.len() == 128 * 1024 {
-                    self.offset += bytes.len() as u64;
-                }
-                return Ok(Vec::new());
-            };
-            self.offset += end as u64 + 1;
-            Ok(String::from_utf8_lossy(&bytes[..end])
-                .lines()
-                .map(str::to_owned)
-                .collect())
-        })();
-        outcome.unwrap_or_default()
-    }
-}
-
-fn allowed_url(raw: &str) -> Option<url::Url> {
-    let url = url::Url::parse(raw).ok()?;
-    let path = url.path();
-    (url.scheme() == "https"
-        && url.host_str() == Some("github.com")
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none()
-        && (matches!(
-            path,
-            "/wenxingyu/ai-cli-notify"
-                | "/wenxingyu/ai-cli-notify/releases"
-                | "/8liang"
-                | "/8liang/herdr-ai-notify"
-        ) || path.starts_with("/wenxingyu/ai-cli-notify/releases/tag/")))
-    .then_some(url)
-}
-
-fn spawn_open(mut cmd: Command) -> io::Result<()> {
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
-
-fn open_file(path: &Path, text: bool) -> io::Result<()> {
-    let mut cmd;
-    #[cfg(windows)]
-    {
-        cmd = Command::new(if text { "notepad.exe" } else { "explorer.exe" });
-    }
-    #[cfg(target_os = "macos")]
-    {
-        cmd = Command::new("/usr/bin/open");
-        if text {
-            cmd.arg("-t");
-        }
-        cmd.arg("--");
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let _ = text;
-        cmd = Command::new("xdg-open");
-    }
-    cmd.arg(path);
-    spawn_open(cmd)
-}
-
-fn open_link(link: &str) -> io::Result<()> {
-    let mut cmd;
-    #[cfg(windows)]
-    {
-        cmd = Command::new("rundll32.exe");
-        cmd.arg("url.dll,FileProtocolHandler");
-    }
-    #[cfg(target_os = "macos")]
-    {
-        cmd = Command::new("/usr/bin/open");
-        cmd.arg("--");
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        cmd = Command::new("xdg-open");
-    }
-    cmd.arg(link);
-    spawn_open(cmd)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::Write, net::TcpListener};
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
 
     struct Sandbox(tempfile::TempDir, DesktopService);
 
