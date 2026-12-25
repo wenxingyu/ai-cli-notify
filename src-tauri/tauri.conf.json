@@ -46,7 +46,9 @@
     "licenseFile": "../LICENSE",
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "template": "windows/installer.nsi",
+        "installerHooks": "windows/installer-hooks.nsh"
       }
     }
   }
