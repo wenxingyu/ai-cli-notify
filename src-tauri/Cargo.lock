@@ -2554,6 +2554,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "fs2",
+ "notify-types 0.1.0",
  "serde",
  "serde_json",
  "sha2",

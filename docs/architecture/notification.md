@@ -10,7 +10,7 @@ CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的
 | ChannelAdapter | 内置 HTTP、SMTP 和平台实现通过统一请求与结果工作。Telegram 单独提供只读 `getMe` / `getChat` 检查。 |
 | DeliveryTicket | 队列接收和渠道结果独立。渠道报告 `not_sent`、`sent`、`confirmed`、`rejected` 或 `unknown`，Webhook 另包含脱敏的目标索引、格式、HTTP 状态和尝试数。 |
 | Retry | Webhook 最多两次 HTTP 429/5xx 补发，使用同目标的稳定幂等键。网络结果未知时停止补发。Telegram 仅在业务明确拒绝格式后发送一次纯文本。其余渠道单次发送。 |
-| Claim | 任一结果已送或对端结果未知时记入去重窗口。由此避免一次部分成功后的整批重发。明确的全失败释放 Claim。 |
+| Claim | 任一结果已送或对端结果未知时记入去重窗口。由此避免一次部分成功后的整批重发。明确的全失败释放 Claim。指纹归一由 `notify-types::fingerprint_key` 统一提供给渠道 Claim 与 legacy ingress；跨进程锁文件使用固定 4096 个分片，数量有界。 |
 | Summary | 两个 worker 和 8 位队列。默认摘要预算为 0 ms，渠道使用可立即取得的摘要或原文。正数 `summary.deliveryBudgetMs` 显式恢复网络渠道的有限等待，桌面和声音仍立即启动。 |
 
 平台侧采用 Windows 桌面卡片、macOS 系统通知或打包宿主桥、Linux Freedesktop 通知及 WSL 的 Windows interop。

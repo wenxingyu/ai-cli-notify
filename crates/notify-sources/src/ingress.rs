@@ -114,45 +114,17 @@ pub fn accept(ctx: &InstallContext, event: &Event, policy: CompletionPolicy) -> 
 }
 
 fn fingerprint(event: &Event) -> Option<String> {
-    let key = event
-        .dedupe_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
-    if event.source == SourceId::Codex {
-        if let Some(key) = key.filter(|key| key.starts_with("codex-complete:")) {
-            return Some(key.to_owned());
-        }
-    }
     let content = if event.output.trim().is_empty() {
         event.task.as_deref().unwrap_or_default()
     } else {
         &event.output
     };
-    let normalized = key
-        .unwrap_or(content)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase();
-    let normalized =
-        String::from_utf16_lossy(&normalized.encode_utf16().take(240).collect::<Vec<_>>());
-    if normalized.is_empty() {
-        return None;
-    }
-    let cwd = event
-        .cwd
-        .as_deref()
-        .filter(|_| key.is_none())
-        .map(|p| {
-            p.to_string_lossy()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase()
-        })
-        .unwrap_or_default();
-    Some(format!("{}::{cwd}::{normalized}", event.source))
+    notify_types::fingerprint_key(
+        &event.source.to_string(),
+        event.cwd.as_deref(),
+        content,
+        event.dedupe_key.as_deref(),
+    )
 }
 
 const MAX_FRAME: usize = 1024 * 1024;

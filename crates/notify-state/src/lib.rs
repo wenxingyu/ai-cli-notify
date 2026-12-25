@@ -82,9 +82,7 @@ impl Store {
         clock: impl Fn() -> u64,
     ) -> io::Result<ClaimResult> {
         let root = notify_storage::sibling(&self.path, ".claims")?;
-        let hash = format!("{:x}", Sha256::digest(fingerprint.key.as_bytes()));
-        // Stable lock files are retained so a waiter always locks the same inode.
-        let owner = notify_storage::lock(&root.join(format!("{hash}.lock")))?;
+        let owner = notify_storage::lock(&root.join(claim_lock_name(&fingerprint.key)))?;
         let now = clock();
         let window_ms = window_ms.max(1);
         let duplicate = self.change(|state| {
@@ -197,30 +195,10 @@ impl Fingerprint {
         text: &str,
         explicit: Option<&str>,
     ) -> Option<Self> {
-        let explicit = explicit.map(str::trim).filter(|key| !key.is_empty());
-        if source == "codex" {
-            if let Some(key) = explicit.filter(|key| key.starts_with("codex-complete:")) {
-                return Some(Self {
-                    key: key.into(),
-                    structured: true,
-                });
-            }
-        }
-        let normalized = normalize(explicit.unwrap_or(text));
-        if normalized.is_empty() {
-            return None;
-        }
-        let text =
-            String::from_utf16_lossy(&normalized.encode_utf16().take(240).collect::<Vec<_>>());
-        let cwd = if explicit.is_some() {
-            String::new()
-        } else {
-            cwd.map(|cwd| normalize(&cwd.to_string_lossy()))
-                .unwrap_or_default()
-        };
+        let structured = explicit.map(str::trim).is_some_and(|key| !key.is_empty());
         Some(Self {
-            key: format!("{}::{cwd}::{text}", normalize(source)),
-            structured: explicit.is_some(),
+            key: notify_types::fingerprint_key(source, cwd, text, explicit)?,
+            structured,
         })
     }
 
@@ -241,18 +219,14 @@ impl Fingerprint {
         &self.key
     }
 }
-fn normalize(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
 
 pub enum ClaimResult {
     Duplicate,
     Held(Claim),
 }
-/// Holds a per-fingerprint OS lock across delivery. Drop releases on error and process death.
+/// Holds a fingerprint-shard OS lock across delivery. Shards bound the number of
+/// persistent lock files; collisions only serialize unrelated deliveries. Drop
+/// releases on error and process death.
 pub struct Claim {
     _owner: File,
     store: Store,
@@ -275,5 +249,29 @@ impl Claim {
     }
     pub fn release(self) {
         drop(self);
+    }
+}
+
+fn claim_lock_name(key: &str) -> String {
+    let hash = format!("{:x}", Sha256::digest(key.as_bytes()));
+    // Stable lock files are retained so waiters always lock the same inode.
+    format!("{}.lock", &hash[..3])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claim_lock_name;
+    use std::collections::HashSet;
+
+    #[test]
+    fn claim_lock_files_are_bounded_shards_and_stable() {
+        let names: HashSet<_> = (0..20_000)
+            .map(|index| claim_lock_name(&format!("fingerprint-{index}")))
+            .collect();
+        assert!(names.len() <= 4096);
+        assert_eq!(claim_lock_name("same"), claim_lock_name("same"));
+        assert!(names
+            .iter()
+            .all(|name| name.len() == 8 && name.ends_with(".lock")));
     }
 }
