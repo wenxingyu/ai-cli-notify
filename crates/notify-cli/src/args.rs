@@ -168,6 +168,7 @@ pub enum HookAction {
     Status,
     Install,
     Uninstall,
+    Update,
     Preview,
     Mount,
 }

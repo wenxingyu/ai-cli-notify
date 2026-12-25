@@ -23,10 +23,37 @@
   ${EndIf}
 !macroend
 
+!macro UpdateInstalledHooks installDir
+  ${If} "${installDir}" != ""
+  ${AndIf} ${FileExists} "${installDir}\ai-reminder.exe"
+    nsExec::ExecToLog '"${installDir}\ai-reminder.exe" hooks update'
+    Pop $0
+    ${If} $0 != 0
+      DetailPrint "ai-reminder hooks update exited with $0"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro RemoveInstalledHooks installDir
+  ${If} "${installDir}" != ""
+  ${AndIf} ${FileExists} "${installDir}\ai-reminder.exe"
+    nsExec::ExecToLog '"${installDir}\ai-reminder.exe" hooks uninstall'
+    Pop $0
+    ${If} $0 != 0
+      DetailPrint "ai-reminder hooks uninstall exited with $0"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro StopInstalledProcesses "$INSTDIR"
 !macroend
 
+!macro NSIS_HOOK_POSTINSTALL
+  !insertmacro UpdateInstalledHooks "$INSTDIR"
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro StopInstalledProcesses "$INSTDIR"
+  !insertmacro RemoveInstalledHooks "$INSTDIR"
 !macroend

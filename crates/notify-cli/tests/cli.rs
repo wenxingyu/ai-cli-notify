@@ -587,3 +587,95 @@ fn windows_popup_rejects_unknown_protocol() {
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn hooks_update_and_bulk_uninstall_refresh_and_remove_installed_sources() {
+    fn replace_commands(value: &mut Value, from: &str, to: &str) {
+        match value {
+            Value::Object(map) => map
+                .values_mut()
+                .for_each(|value| replace_commands(value, from, to)),
+            Value::Array(list) => list
+                .iter_mut()
+                .for_each(|value| replace_commands(value, from, to)),
+            Value::String(text) if text.contains(from) => *text = text.replace(from, to),
+            _ => (),
+        }
+    }
+    fn commands(value: &Value) -> Vec<String> {
+        fn walk(value: &Value, out: &mut Vec<String>) {
+            match value {
+                Value::Object(map) => {
+                    for (key, value) in map {
+                        if key == "command" {
+                            if let Some(command) = value.as_str() {
+                                out.push(command.to_owned());
+                            }
+                        } else {
+                            walk(value, out);
+                        }
+                    }
+                }
+                Value::Array(list) => list.iter().for_each(|value| walk(value, out)),
+                _ => (),
+            }
+        }
+        let mut out = Vec::new();
+        walk(value, &mut out);
+        out
+    }
+    let s = Sandbox::new();
+    code(&s.run(&["hooks", "install", "--target", "claude"], b""), 0);
+    code(&s.run(&["hooks", "install", "--target", "gemini"], b""), 0);
+    let claude_path = s.path().join(".claude/settings.json");
+    let gemini_path = s.path().join(".gemini/settings.json");
+    assert!(claude_path.is_file() && gemini_path.is_file());
+    let old = r"C:\old\ai-reminder.exe";
+    let mut claude: Value = serde_json::from_slice(&fs::read(&claude_path).unwrap()).unwrap();
+    replace_commands(&mut claude, EXE, old);
+    claude["hooks"]["Stop"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"hooks":[{"type":"command","command":"other-tool keep"}]}));
+    fs::write(&claude_path, serde_json::to_vec_pretty(&claude).unwrap()).unwrap();
+    let mut gemini: Value = serde_json::from_slice(&fs::read(&gemini_path).unwrap()).unwrap();
+    replace_commands(&mut gemini, EXE, old);
+    fs::write(&gemini_path, serde_json::to_vec_pretty(&gemini).unwrap()).unwrap();
+
+    code(&s.run(&["hooks", "update"], b""), 0);
+    let claude: Value = serde_json::from_slice(&fs::read(&claude_path).unwrap()).unwrap();
+    let claude_commands = commands(&claude);
+    assert!(claude_commands
+        .iter()
+        .any(|command| command.contains(EXE) && command.contains("--source claude")));
+    assert!(claude_commands
+        .iter()
+        .any(|command| command == "other-tool keep"));
+    assert!(!claude_commands.iter().any(|command| command.contains(old)));
+    let gemini: Value = serde_json::from_slice(&fs::read(&gemini_path).unwrap()).unwrap();
+    let gemini_commands = commands(&gemini);
+    assert!(gemini_commands
+        .iter()
+        .any(|command| command.contains(EXE) && command.contains("--source gemini")));
+    assert!(!gemini_commands.iter().any(|command| command.contains(old)));
+
+    code(&s.run(&["hooks", "uninstall"], b""), 0);
+    let claude: Value = serde_json::from_slice(&fs::read(&claude_path).unwrap()).unwrap();
+    let claude_commands = commands(&claude);
+    assert!(claude_commands
+        .iter()
+        .any(|command| command == "other-tool keep"));
+    assert!(!claude_commands
+        .iter()
+        .any(|command| command.contains("ai-reminder")));
+    let gemini: Value = serde_json::from_slice(&fs::read(&gemini_path).unwrap()).unwrap();
+    assert!(!commands(&gemini)
+        .iter()
+        .any(|command| command.contains("ai-reminder")));
+    let status = s.run(&["hooks", "status", "--target", "claude"], b"");
+    code(&status, 0);
+    assert_eq!(json_output(&status)["claude"]["installed"], false);
+    let status = s.run(&["hooks", "status", "--target", "gemini"], b"");
+    code(&status, 0);
+    assert_eq!(json_output(&status)["gemini"]["installed"], false);
+}

@@ -14,6 +14,7 @@ use notify_types::{now_ms, Event, EventKind, Notification, Origin, Task};
 use serde::Serialize;
 use serde_json::{json, Map};
 use std::{
+    collections::BTreeMap,
     io::{self, Write},
     path::PathBuf,
     process::{Command as Process, Stdio},
@@ -561,6 +562,12 @@ impl Runtime {
             write_stdout(&adapter(target).preview_hooks(&context)?)?;
             return Ok(0);
         }
+        if matches!(action, HookAction::Update) {
+            return self.update_installed_hooks(&context);
+        }
+        if matches!(action, HookAction::Uninstall) && args.target.is_none() {
+            return self.uninstall_installed_hooks(&context);
+        }
         let target: SourceId = args
             .target
             .as_deref()
@@ -629,6 +636,74 @@ impl Runtime {
             }
         }
         Ok(0)
+    }
+
+    fn update_installed_hooks(&self, context: &InstallContext) -> Result<u8> {
+        let mut updated = Vec::new();
+        let mut failed = BTreeMap::new();
+        for handler in adapters() {
+            let id = handler.source_id();
+            if !handler
+                .hook_status(context)
+                .is_ok_and(|status| status.installed)
+            {
+                continue;
+            }
+            match handler.install_hooks(context) {
+                Ok(_) => updated.push(id.to_string()),
+                Err(error) => {
+                    failed.insert(id.to_string(), error.to_string());
+                }
+            }
+        }
+        if self.json {
+            emit_json(
+                &json!({"ok":failed.is_empty(),"updated":updated,"failed":failed}),
+                false,
+            )?;
+        } else {
+            for id in &updated {
+                write_stdout(&format!("已更新 {id} 集成"))?;
+            }
+            for (id, error) in &failed {
+                eprintln!("{id}: {error}");
+            }
+        }
+        Ok(u8::from(!failed.is_empty()))
+    }
+
+    fn uninstall_installed_hooks(&self, context: &InstallContext) -> Result<u8> {
+        let mut removed = Vec::new();
+        let mut failed = BTreeMap::new();
+        for handler in adapters() {
+            let id = handler.source_id();
+            if !handler
+                .hook_status(context)
+                .is_ok_and(|status| status.installed)
+            {
+                continue;
+            }
+            match handler.uninstall_hooks(context) {
+                Ok(_) => removed.push(id.to_string()),
+                Err(error) => {
+                    failed.insert(id.to_string(), error.to_string());
+                }
+            }
+        }
+        if self.json {
+            emit_json(
+                &json!({"ok":failed.is_empty(),"removed":removed,"failed":failed}),
+                false,
+            )?;
+        } else {
+            for id in &removed {
+                write_stdout(&format!("已卸载 {id} 集成"))?;
+            }
+            for (id, error) in &failed {
+                eprintln!("{id}: {error}");
+            }
+        }
+        Ok(u8::from(!failed.is_empty()))
     }
 
     fn run_child(&self, args: RunArgs) -> Result<u8> {
