@@ -1,5 +1,7 @@
 # Core Engine
 
+> 当前运行时实现说明：CLI Hook、Standalone Watch、Daemon 与桌面测试对每条归一候选事件构造独立的 `Session::default()` 评估，再由 `Policy` 计算阈值与路由。跨事件生命周期、工具/子 Agent 门控与计时状态由 Source adapter 的 timing 文件和 `notify_sources::WatchSessions` 维护；`notify-core::Engine` 是纯内存状态机库，目前只用于单元测试与基准，不持久化。下文的状态表描述 Core 库的完整语义。
+
 每个归一事件携带 `source, origin, session_id, turn_id?, parent_session_id?, generation, event_id?, occurred_at?, observed_at, cwd?, payload`。`origin` 区分 Hook、Watch、Plugin、Direct；`payload` 为 Started、UserInput、ToolStarted、ToolFinished、NeedsInput、InputAcknowledged、InputResolved、AssistantProgress、Completed、Failed、Cancelled、GoalChanged、HistoryBoundary。标注文本来源、错误分类、时间字段可信度，并保留 Source 专有 metadata。`ObservedAt` 和调度使用可注入单调时钟；展示、导入及可持久化日期使用 UTC，并由旧 formatter 输出原时区。
 
 ## 适配接口
@@ -32,4 +34,4 @@ Codex 明确完成优先于推断，等待 token grace 并保留后续显式信�
 
 保留原 Source 的键算法和命名空间，Codex session+turn，Gemini Session scope+内容，DeepSeek session+turn，Grok session+prompt，Antigravity conversation+本次调用，ZCode 起点+回合身份，其它路径用规范化短文本+cwd。测试直通 `--skip-dedupe` 独立处理。去重、per-turn 完成标记与确认状态分别建模。
 
-SQLite 单 daemon 写入，保存 Session checkpoint、输入请求、去重键、租约 owner/generation、投递计划和结果，建议 WAL。事务同步登记归一事件、状态、outbox；崩溃恢复按未完成租约和目标结果重放。外部服务确认与本地提交之间存在结果不明窗口，记录状态并在兼容策略下决策重试。旧 `state.json` 仅迁移可判定有效的任务和去重窗口，期间确保旧新所有者互斥；Hook 不共享无锁 JSON 写入。
+Daemon 使用 SQLite outbox（WAL、`synchronous=FULL`）按事件 ID 和内容摘要持久化待投递任务与结果；CLI 与渠道侧使用 `state.json`（文件锁、备份与损坏归档）保存旧任务计时、成功账本与跨进程投递 Claim。崩溃恢复按未完成投递任务与释放的 Claim 重放。外部服务确认与本地提交之间存在结果不明窗口，记录状态并在兼容策略下决策重试。旧 `state.json` 仅迁移可判定有效的任务和去重窗口；Hook 不共享无锁 JSON 写入。

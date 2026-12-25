@@ -1,6 +1,5 @@
-use notify_core::Phase;
 use notify_state::{ClaimResult, Fingerprint, Store};
-use notify_types::{now_ms, Event, EventKind, Origin, Task};
+use notify_types::now_ms;
 use serde_json::Value;
 use std::fs;
 
@@ -50,45 +49,19 @@ fn failed_claim_releases_and_success_expires() {
     ));
 }
 #[test]
-fn persisted_event_model_can_resume_and_produces_duration() {
+fn legacy_core_session_fields_survive_state_rewrites() {
     let data = tempfile::tempdir().unwrap();
     let path = data.path().join("state.json");
-    let mut start = Event::new(
-        "codex",
-        "durable",
-        Origin::Hook,
-        EventKind::TaskStarted(Task::default()),
-    );
-    start.timestamp = 100;
-    start.turn_id = Some("t".into());
-    assert!(Store::new(path.clone())
-        .apply_event(&start)
-        .unwrap()
-        .is_none());
-    let mut end = Event::new(
-        "codex",
-        "durable",
-        Origin::Watch,
-        EventKind::TaskCompleted(Task::default()),
-    );
-    end.turn_id = Some("t".into());
-    end.timestamp = 150;
-    assert_eq!(
-        Store::new(path.clone())
-            .apply_event(&end)
-            .unwrap()
-            .unwrap()
-            .task
-            .duration_ms,
-        Some(50)
-    );
-    assert!(Store::new(path.clone())
-        .apply_event(&end)
-        .unwrap()
-        .is_none());
+    let legacy = serde_json::json!({
+        "coreSessions": {"sessions": {"codex": {"durable": {"phase": "completed"}}}}
+    });
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let store = Store::new(path.clone());
+    store.start("claude", data.path(), "task", 1000).unwrap();
     let file: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let session: notify_core::Session =
-        serde_json::from_value(file["coreSessions"]["sessions"]["codex"]["durable"].clone())
-            .unwrap();
-    assert_eq!(session.phase, Phase::Completed);
+    assert_eq!(
+        file["coreSessions"]["sessions"]["codex"]["durable"]["phase"],
+        "completed"
+    );
+    assert_eq!(file["tasks"].as_object().unwrap().len(), 1);
 }

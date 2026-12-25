@@ -29,7 +29,6 @@ flowchart TD
     Channels --> Summary[notify-summary]
     Summary --> Config
     Core --> Types
-    State --> Core
     State --> Storage[notify-storage]
     Config --> Storage
 ```
@@ -37,9 +36,9 @@ flowchart TD
 | Crate | 职责 |
 | --- | --- |
 | `notify-types` | 版本兼容的事件、Session、Turn 和任务 DTO。 |
-| `notify-core` | Session 状态机。工具、子 Agent 和用户输入单独推进。以事件时间计算时长，可纯内存回放。 |
+| `notify-core` | 按归一事件评估通知候选的 Session 门控与阈值 Policy；跨事件生命周期状态由 Source adapter 与 WatchSessions 维护。 |
 | `notify-config` / `notify-storage` | 旧配置、ENV、默认值、扩展字段、写入锁与备份。 |
-| `notify-state` | 开始时间、持久事件状态与跨进程投递 Claim。 |
+| `notify-state` | 旧任务计时、成功账本与跨进程投递 Claim；不持久化 Session 状态机。 |
 | `notify-sources` | 九类软件的检测、安装、解析、生命周期归一及兼容 `notify-hook`。 |
 | `notify-watch` / `notify-parser` | 原生文件事件、索引与对账，处理文件换代、JSONL 字节偏移和可中断的 seed。 |
 | `notify-channels` / `notify-summary` | 多渠道并发投递、目标级重试和可选原文摘要。 |

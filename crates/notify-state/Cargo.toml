@@ -8,7 +8,6 @@ rust-version.workspace = true
 [dependencies]
 notify-storage = { path = "../notify-storage" }
 notify-types = { path = "../notify-types" }
-notify-core = { path = "../notify-core" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

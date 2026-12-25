@@ -54,8 +54,8 @@
 | N04 | 通过 | HTML、纯文本回退、代理 CONNECT、TLS、认证诊断已用模拟端点覆盖。 | [渠道测试](../../crates/notify-channels/tests/delivery.rs) |
 | N05 | 通过 | SMTP AUTH、收件人、消息 ID 与 required STARTTLS 校验。 | [渠道测试](../../crates/notify-channels/tests/delivery.rs) |
 | N06 | 通过 | Gotify 请求、优先级、状态及与 webhook 并发，未使用正式凭据。 | [渠道测试](../../crates/notify-channels/tests/delivery.rs)、[P4](P4-acceptance-report.md) |
-| N07 | 部分通过 | Windows 用原生 Toast / Shell Balloon，旧 WPF 浮窗样式未迁移。实机通知呈现、点击回焦、macOS/WSL/Linux 验证待补。 | [P4](P4-acceptance-report.md)、[P6](P6-acceptance-report.md) |
-| N08 | 部分通过 | 系统 TTS/提示音及自定义文件实现。旧音频未带入，各平台实机回退与声音听感待验。 | [平台渠道](../../crates/notify-channels/src/platform.rs)、[P4](P4-acceptance-report.md) |
+| N07 | 部分通过 | v2.21 起 Windows 统一使用原生 Win32 桌面卡片（取代旧 WPF 浮窗与 Toast/Shell Balloon）；卡片渲染已有自动测试，实机通知呈现、点击回焦、macOS/WSL/Linux 验证待补。 | [P4](P4-acceptance-report.md)、[P6](P6-acceptance-report.md)、[平台渠道](../../crates/notify-channels/src/platform/windows/popup.rs) |
+| N08 | 部分通过 | v2.21 起 Windows 使用原生 SAPI/Beep/MCI；系统 TTS/提示音及自定义文件实现。旧音频未带入，各平台实机回退与声音听感待验。 | [平台渠道](../../crates/notify-channels/src/platform.rs)、[P4](P4-acceptance-report.md) |
 | N09 | 部分通过 | 五类摘要 provider 契约和原文降级。默认零等待，恢复旧行为需设置 `summary.deliveryBudgetMs`。 | [摘要](../../crates/notify-summary/src/lib.rs)、[渠道测试](../../crates/notify-channels/tests/delivery.rs) |
 | N10 | 通过 | 并发、部分成功、明确失败重试、结果未知策略、Claim 释放和恢复均覆盖。 | [渠道测试](../../crates/notify-channels/tests/delivery.rs)、[Daemon](../../crates/notify-cli/tests/daemon.rs) |
 | N11 | 部分通过 | 已实现旧 Feishu ENV 回退；独立通知包装未迁移，穿戴终端依赖手机渠道，实机显示待验。 | [P4](P4-acceptance-report.md)、[旧命令](legacy-commands.md) |
@@ -70,4 +70,4 @@
 | D09 | 部分通过 | 关于页和手动检查保留，链接白名单。在线 stable release 对照与全部失败模式待复核。 | [页面对照](P6-visual-regression.md)、[更新 hook](../../src-ui/hooks/useUpdateCheck.ts) |
 | D10 | 部分通过 | Windows x64 NSIS 和便携构建，Rust sidecar 包在本机验证。签名、原版覆盖升级及其它五种目标原生验收待完成。 | [安装](../installation/README.md)、[P7 报告](P7-release-report.md) |
 
-明确的未迁移项是旧 standalone Node 命令和交互式配置向导、WPF 浮窗样式、原始音频资源以及旧打包内的 Node 运行时。后者由 Rust 可执行文件接替，属于发行资产变更。早期 P0 设计说明中的 Daemon 日志订阅和配置/Hook 管理 IPC 命令没有实现为 Daemon RPC，当前 Tauri 服务直接管理这些功能。 [Daemon 协议](../architecture/daemon-ipc.md) · [桌面集成](../architecture/desktop-integration.md)
+明确的未迁移项是旧 standalone Node 命令和交互式配置向导、原始音频资源以及旧打包内的 Node 运行时。后者由 Rust 可执行文件接替，属于发行资产变更。旧 WPF 浮窗样式未原样迁移，v2.21 使用原生 Win32 桌面卡片替代（见 N07）。早期 P0 设计说明中的 Daemon 日志订阅和配置/Hook 管理 IPC 命令没有实现为 Daemon RPC，当前 Tauri 服务直接管理这些功能。 [Daemon 协议](../architecture/daemon-ipc.md) · [桌面集成](../architecture/desktop-integration.md)

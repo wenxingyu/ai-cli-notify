@@ -16,6 +16,12 @@ pub enum Phase {
     Cancelled,
 }
 
+/// Per-event gate and state machine for completion candidates.
+///
+/// Runtime entry points evaluate each normalized candidate event with a fresh
+/// `Session::default()`. Cross-event lifecycle and timing state currently live in
+/// the Source adapters, `notify_sources::WatchSessions`, and adapter timing files;
+/// `Engine` is the pure in-memory stateful variant exercised by tests/benchmarks.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Session {
     pub turn_id: Option<String>,

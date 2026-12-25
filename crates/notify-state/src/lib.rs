@@ -1,5 +1,4 @@
-use notify_core::Engine;
-use notify_types::{now_ms, Event, Notification};
+use notify_types::{now_ms, Notification};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -40,8 +39,6 @@ struct Recent {
 struct DiskState {
     tasks: BTreeMap<String, TaskStart>,
     recent_notifications: Vec<Recent>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    core_sessions: Option<Engine>,
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
 }
@@ -73,17 +70,6 @@ impl Store {
             let result = state.tasks.remove(&task_key(source, cwd));
             let changed = result.is_some();
             Ok((result, changed))
-        })
-    }
-    pub fn apply_event(&self, event: &Event) -> io::Result<Option<Notification>> {
-        self.change(|state| {
-            Ok((
-                state
-                    .core_sessions
-                    .get_or_insert_with(Engine::default)
-                    .apply(event),
-                true,
-            ))
         })
     }
     pub fn claim(&self, fingerprint: Fingerprint, window_ms: u64) -> io::Result<ClaimResult> {

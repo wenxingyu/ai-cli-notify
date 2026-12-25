@@ -11,14 +11,13 @@ flowchart TD
     cli --> types[notify-types]
     cli --> state[notify-state]
     cli --> sources[notify-sources]
-    state --> core
     state --> types
     config --> storage[notify-storage]
     state --> storage
     core --> types
 ```
 
-`notify-types` 定义事件和通知 DTO。`notify-core` 推进 Session 和 Turn，并计算通用阈值决策。`notify-state` 管理旧任务计时、Session 快照、成功账本和跨进程 Claim。`notify-config` 读取兼容 JSON、dotenv 与原默认值。`notify-storage` 提供文件锁、有限读取和原子替换。`notify-cli` 连接 Source、基础渠道和命令输出。
+`notify-types` 定义事件和通知 DTO。`notify-core` 按归一事件评估通知候选并计算通用阈值决策。`notify-state` 管理旧任务计时、成功账本和跨进程 Claim，不持久化 Session 状态机。`notify-config` 读取兼容 JSON、dotenv 与原默认值。`notify-storage` 提供文件锁、有限读取和原子替换。`notify-cli` 连接 Source、基础渠道和命令输出。
 
 ## 事件与状态
 
@@ -26,7 +25,7 @@ flowchart TD
 
 Core 只接受显式生命周期信号。活动记录更新时间。工具和子 Agent 以 ID 追踪。待确认与传输 ACK 都保留等待，匹配请求的 resolved 事件才清除。完成候选可在有未完成活动时暂存，待门槛清空后提交一次。故障、取消、关闭有独立的状态。Session 使用来源与 Session ID 隔离，拒绝退休 Turn 的旧事件。
 
-`Store::apply_event` 在文件事务中推进并恢复 Session 快照。CLI 通过现有 P2 Adapter 接收已经按 Source 状态过滤的候选，在 Core 中统一成 Notification，再通过共享 Claim 投递。原始 Source 的专用字段和计时格式继续由 P2 Adapter 管理。
+运行时各入口（CLI Hook、Standalone Watch、Daemon 与桌面测试）对每条归一事件创建独立的 `Session::default()` 评估通知候选，再统一成 `Notification` 并通过共享 Claim 投递。跨事件生命周期与计时由 Source adapter 的专用 timing 文件以及 `notify_sources::WatchSessions` 维护；`notify-core::Engine` 保留为纯内存状态机与基准，不接入持久化。`state.json` 只保存旧任务计时、成功账本与 Claim 窗口。原始 Source 的专用字段和计时格式继续由 P2 Adapter 管理。
 
 ## 配置与持久化
 

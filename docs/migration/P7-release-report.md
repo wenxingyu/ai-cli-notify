@@ -4,7 +4,7 @@
 
 ## 兼容性判定
 
-P0 的 53 条功能逐条核查，18 项通过、34 项部分通过、1 项未实现。CLI、配置和 ENV、九类 Source、三类 Watch 来源、全部渠道与桌面功能均有结论。原版独立 Node 通知包装和 readline 配置向导未迁移同名入口。Windows 桌面采用系统 Toast/Shell 提示，旧 WPF 浮窗样式与原始音频未迁移。钉钉默认 Markdown、渠道诊断脱敏以及摘要默认零等待属于已记录差异。 [逐项矩阵和证据](P7-compatibility-matrix.md)
+P0 的 53 条功能逐条核查，18 项通过、34 项部分通过、1 项未实现。CLI、配置和 ENV、九类 Source、三类 Watch 来源、全部渠道与桌面功能均有结论。原版独立 Node 通知包装和 readline 配置向导未迁移同名入口。Windows 桌面采用系统 Toast/Shell 提示，旧 WPF 浮窗样式与原始音频未迁移；v2.21 起 Windows 改用原生 Win32 桌面卡片与原生 SAPI/Beep/MCI 声音实现。钉钉默认 Markdown、渠道诊断脱敏以及摘要默认零等待属于已记录差异。 [逐项矩阵和证据](P7-compatibility-matrix.md)
 
 正式宿主证据仍有限。Claude 有真实客户端的 SDK Stop 实采和过滤测试，Codex 有真实 `task_complete` 步骤及原生 shell 调用。其他客户端主要依赖脱敏协议 fixture、插件 host 替身和本地端到端测试。真实 Source 信任流程、云端帐号送达、系统提示显示与回焦各自待实机验收。 [Source 证据](P2-acceptance-report.md) · [渠道证据](P4-acceptance-report.md)
 

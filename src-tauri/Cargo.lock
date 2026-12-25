@@ -2564,7 +2564,6 @@ dependencies = [
 name = "notify-state"
 version = "0.1.0"
 dependencies = [
- "notify-core",
  "notify-storage",
  "notify-types 0.1.0",
  "serde",
