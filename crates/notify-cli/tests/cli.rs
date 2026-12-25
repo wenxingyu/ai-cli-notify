@@ -91,6 +91,7 @@ fn code(output: &Output, expected: i32) {
 fn windows_popup_renders_without_optional_text() {
     let sandbox = Sandbox::new();
     let notice = json!({
+        "protocol": 1,
         "card": {
             "heading": "Test notification", "context": "Claude", "english": true,
             "result": "", "prompt": "", "duration": ""
@@ -565,4 +566,24 @@ fn summary_test_can_call_a_loopback_endpoint_and_returns_json() {
     let result = child.wait_with_output().unwrap();
     code(&result, 0);
     assert_eq!(json_output(&result)["summary"], "P1 summary");
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_popup_rejects_unknown_protocol() {
+    let sandbox = Sandbox::new();
+    let notice = json!({
+        "protocol": 0,
+        "card": {
+            "heading": "Test notification", "context": "Claude", "english": true,
+            "result": "", "prompt": "", "duration": ""
+        },
+        "claude": true, "dark": false, "target": null
+    });
+    let output = sandbox.run(
+        &["--internal-desktop-popup"],
+        &serde_json::to_vec(&notice).unwrap(),
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
 }

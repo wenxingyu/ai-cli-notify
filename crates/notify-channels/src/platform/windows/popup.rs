@@ -21,6 +21,7 @@ use windows_sys::{
 };
 
 pub(super) const MODE: &str = "--internal-desktop-popup";
+pub(super) const PROTOCOL: u8 = 1;
 const CLASS: *const u16 = w!("AI CLI Notify Desktop Card");
 const CLOSE: u16 = 100;
 const ACTION: u16 = 101;
@@ -29,6 +30,7 @@ const WRAP: u32 = DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS;
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct Notice<C> {
+    pub protocol: u8,
     pub card: C,
     pub claude: bool,
     pub dark: bool,
@@ -65,8 +67,11 @@ pub fn run_windows_popup() -> Option<ExitCode> {
     if std::env::args_os().nth(1).as_deref() != Some(MODE.as_ref()) {
         return None;
     }
-    Some(match serde_json::from_reader(io::stdin().lock()) {
-        Ok(notice) if unsafe { show(&notice) }.is_ok() => ExitCode::SUCCESS,
+    let parsed: Result<Notice<DesktopCard>, _> = serde_json::from_reader(io::stdin().lock());
+    Some(match parsed {
+        Ok(notice) if notice.protocol == PROTOCOL && unsafe { show(&notice) }.is_ok() => {
+            ExitCode::SUCCESS
+        }
         _ => ExitCode::FAILURE,
     })
 }

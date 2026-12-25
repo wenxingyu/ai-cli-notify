@@ -10,7 +10,7 @@ use std::{
         ffi::OsStrExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
-    path::Path,
+    path::{Path, PathBuf},
     ptr::{null, null_mut},
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -44,6 +44,29 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
+fn is_popup_host(path: &Path) -> bool {
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| {
+            stem.eq_ignore_ascii_case("ai-reminder") || stem.eq_ignore_ascii_case("ai-cli-notify")
+        })
+}
+
+fn popup_host_from(current: &Path) -> PathBuf {
+    if is_popup_host(current) {
+        return current.to_path_buf();
+    }
+    if let Some(directory) = current.parent() {
+        for name in ["ai-reminder.exe", "ai-cli-notify.exe"] {
+            let candidate = directory.join(name);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    current.to_path_buf()
+}
+
 pub(super) fn persistent_popup(
     card: &DesktopCard,
     source: &str,
@@ -61,6 +84,7 @@ pub(super) fn persistent_popup(
         })
     });
     let payload = serde_json::to_vec(&popup::Notice {
+        protocol: popup::PROTOCOL,
         card,
         claude: source == "claude",
         dark,
@@ -101,7 +125,9 @@ fn spawn_popup(
     output: &io::PipeWriter,
     stderr: &std::fs::File,
 ) -> Result<OwnedHandle, Problem> {
-    let executable = std::env::current_exe().map_err(|_| Problem::Unavailable)?;
+    let executable = std::env::current_exe()
+        .map_err(|_| Problem::Unavailable)
+        .map(|current| popup_host_from(&current))?;
     // A persistent popup should not keep the task's working directory open.
     let directory: Vec<_> = executable
         .parent()
@@ -466,5 +492,27 @@ fn mci(command: &str, buffer: Option<&mut [u16]>) -> Result<(), Problem> {
         Ok(())
     } else {
         Err(Problem::Failed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_popup_host, popup_host_from};
+    use std::path::Path;
+
+    #[test]
+    fn popup_hosts_are_recognized_and_resolved_from_siblings() {
+        assert!(is_popup_host(Path::new(r"C:\app\ai-reminder.exe")));
+        assert!(is_popup_host(Path::new("AI-CLI-NOTIFY.EXE")));
+        assert!(!is_popup_host(Path::new("notify-hook.exe")));
+
+        let directory = tempfile::tempdir().unwrap();
+        let unrelated = directory.path().join("notify-hook.exe");
+        assert_eq!(popup_host_from(&unrelated), unrelated);
+        let sibling = directory.path().join("ai-reminder.exe");
+        std::fs::write(&sibling, b"stub").unwrap();
+        assert_eq!(popup_host_from(&unrelated), sibling);
+        let desktop = directory.path().join("ai-cli-notify.exe");
+        assert_eq!(popup_host_from(&desktop), desktop);
     }
 }
