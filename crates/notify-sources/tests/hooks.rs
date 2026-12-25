@@ -885,3 +885,67 @@ fn herdr_reconnect_preserves_configuration_and_owns_only_its_bridge() {
     assert!(adapter.install_hooks(&ctx).unwrap().installed);
     assert!(!adapter.uninstall_hooks(&ctx).unwrap().installed);
 }
+
+#[test]
+fn claude_vscode_sdk_prompt_source_is_treated_as_interactive() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let transcript = root.path().join("claude-vscode.jsonl");
+    fs::write(
+        &transcript,
+        concat!(
+            "{\"type\":\"user\",\"entrypoint\":\"claude-vscode\",\"promptSource\":\"sdk\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"检查工程\"}]}}\n",
+            "{\"type\":\"assistant\",\"entrypoint\":\"claude-vscode\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"检查完成。\"}]}}\n"
+        ),
+    )
+    .unwrap();
+    let payload = json!({
+        "hook_event_name": "Stop",
+        "session_id": "claude-vscode-session",
+        "transcript_path": transcript,
+        "cwd": root.path(),
+        "entrypoint": "claude-vscode",
+        "stop_hook_active": false,
+        "last_assistant_message": "检查完成。"
+    });
+    let mut call = HookCall::new(payload, Clock(2000));
+    call.claude_only_interactive = true;
+    let source = adapter(SourceId::Claude);
+    let raw = source.parse_hook_event(call).unwrap().unwrap();
+    let event = source
+        .normalize_event(raw, &ctx)
+        .unwrap()
+        .expect("VS Code Claude session must stay interactive");
+    assert_eq!(event.session_id.as_deref(), Some("claude-vscode-session"));
+    assert_eq!(event.output, "检查完成。");
+
+    let mut watch = WatchSessions::default();
+    watch.claude_quiet_ms = 500;
+    watch.claude_only_interactive = true;
+    watch.claude_record(
+        "claude-vscode-session",
+        &json!({
+            "type": "user",
+            "entrypoint": "claude-vscode",
+            "promptSource": "sdk",
+            "message": {"content": [{"type": "text", "text": "检查工程"}]}
+        }),
+        2000,
+        false,
+    );
+    watch.claude_record(
+        "claude-vscode-session",
+        &json!({
+            "type": "assistant",
+            "entrypoint": "claude-vscode",
+            "message": {"content": [{"type": "text", "text": "检查完成。"}]}
+        }),
+        2100,
+        false,
+    );
+    assert!(watch.flush(2500).is_empty());
+    let events = watch.flush(2600);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].output, "检查完成。");
+    assert_eq!(events[0].kind, EventKind::Completed);
+}

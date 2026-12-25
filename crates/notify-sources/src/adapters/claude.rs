@@ -146,7 +146,11 @@ fn edit(adapter: &Claude, ctx: &InstallContext, install: bool) -> Result<HookSta
 fn origin(record: &Value) -> Option<bool> {
     let entry = str_at(record, &["entrypoint"]).to_ascii_lowercase();
     let source = str_at(record, &["promptSource"]).to_ascii_lowercase();
-    if entry == "sdk-cli" || source == "sdk" {
+    // The VS Code extension tags interactive user prompts with promptSource "sdk"
+    // while keeping entrypoint "claude-vscode"; classify it as interactive.
+    if entry == "claude-vscode" {
+        Some(false)
+    } else if entry == "sdk-cli" || source == "sdk" {
         Some(true)
     } else if entry == "cli" || source == "typed" {
         Some(false)

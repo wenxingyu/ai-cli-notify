@@ -217,6 +217,41 @@ fn claude_quiet_requires_final_assistant_turn_and_sdk_seed_survives_large_file()
 }
 
 #[test]
+fn claude_vscode_session_is_not_filtered_as_sdk() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("claude/project");
+    let mut options = Options::new(temp.path().to_owned());
+    options.claude_root = Some(root.clone());
+    options.claude_quiet_ms = 500;
+    let mut engine = Engine::new(options);
+    engine.update(scan(), 2000).events.is_empty();
+    let path = root.join("vscode.jsonl");
+    rows(
+        &path,
+        &[
+            json!({
+                "type": "user",
+                "entrypoint": "claude-vscode",
+                "promptSource": "sdk",
+                "message": {"content": [{"type": "text", "text": "检查工程"}]}
+            }),
+            json!({
+                "type": "assistant",
+                "entrypoint": "claude-vscode",
+                "message": {"content": [{"type": "text", "text": "检查完成。"}]}
+            }),
+        ],
+    );
+    let update = engine.update(delta(&[&path]), 2100);
+    assert!(output(&update.events).is_empty());
+    assert_eq!(engine.deadline(), Some(2600));
+    assert_eq!(
+        output(&engine.update(Changes::default(), 2600).events),
+        ["检查完成。"]
+    );
+}
+
+#[test]
 fn gemini_atomic_save_preserves_scope_and_turn_switch_discards_old_output() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("gemini");
