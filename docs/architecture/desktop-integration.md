@@ -37,7 +37,7 @@ WebView 使用本地页面的 CSP 和仅限 main 的 Tauri capability。注册�
 
 启动读取 silent-start 与 Dock 设置。Tauri 原生托盘提供 Show/Quit。二次启动只唤醒现有应用。停用 Watch 或退出桌面释放自己的 Watch 租约，Daemon 继续处理已入队事件及其他客户端，因此同一 profile 仍只有一套 Watch 后端。关闭到托盘保留租约。Daemon 中断时恢复连接或重启服务并重新登记，面板使用原日志区域反映状态。
 
-Windows 统一使用桌面卡片。卡片由同可执行文件的 `--internal-desktop-popup` 内部模式渲染，消息带 `protocol` 版本号；其他调用方优先在同目录解析 `ai-reminder.exe`/`ai-cli-notify.exe` 作为宿主，未知版本或宿主失败时回退自身尝试。启用“返回工作区”时，卡片按配置匹配现有编辑器或终端窗口。用户点击按钮后才请求前台切换或最大化。macOS 有效桌面租约接管 GUI 通知，租约失效或队列满时由系统路径处理。Standalone Hook 与 Daemon 保留既有跨路径去重。
+Windows 统一使用桌面卡片。卡片由同可执行文件的 `--internal-desktop-popup` 内部模式渲染，消息带 `protocol` 版本号；其他调用方优先在同目录解析 `ai-reminder.exe`/`ai-cli-notify.exe` 作为宿主，未知版本或宿主失败时回退自身尝试。卡片标题优先显示任务名称，Claude 卡片副标题显示会话标题与完成/失败状态，操作按钮按文字自适应宽度并使用低强调样式。启用“返回工作区”时，卡片按配置匹配现有编辑器或终端窗口。用户点击按钮后才请求前台切换或最大化。macOS 有效桌面租约接管 GUI 通知，租约失效或队列满时由系统路径处理。Standalone Hook 与 Daemon 保留既有跨路径去重。
 
 ## 构建与验证
 

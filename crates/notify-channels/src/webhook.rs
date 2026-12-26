@@ -400,6 +400,7 @@ mod tests {
     fn note() -> Notification {
         Notification {
             event_id: "webhook-fixture".into(), source: "codex".into(), session_id: "sample".into(),
+            session_title: String::new(),
             turn_id: None, cwd: None, origin: Origin::Hook, timestamp: 1_700_000_000_000,
             kind: NotificationKind::Complete, task: Task {
                 title: "Codex 完成".into(), output: "![local](C:/private.png) ![cloud](https://example.invalid/image) ![uploaded](img_abc)".into(),

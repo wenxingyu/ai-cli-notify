@@ -13,6 +13,8 @@ pub struct Event {
     pub event_id: String,
     pub source: String,
     pub session_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub session_title: String,
     pub turn_id: Option<String>,
     pub parent_session_id: Option<String>,
     pub cwd: Option<PathBuf>,
@@ -36,6 +38,7 @@ impl Event {
             event_id: uuid::Uuid::new_v4().to_string(),
             source: source.into(),
             session_id: session_id.into(),
+            session_title: String::new(),
             turn_id: None,
             parent_session_id: None,
             cwd: None,
@@ -134,6 +137,8 @@ pub struct Notification {
     pub event_id: String,
     pub source: String,
     pub session_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub session_title: String,
     pub turn_id: Option<String>,
     pub cwd: Option<PathBuf>,
     pub origin: Origin,

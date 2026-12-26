@@ -949,3 +949,76 @@ fn claude_vscode_sdk_prompt_source_is_treated_as_interactive() {
     assert_eq!(events[0].output, "检查完成。");
     assert_eq!(events[0].kind, EventKind::Completed);
 }
+
+#[test]
+fn claude_session_title_comes_from_transcript_and_live_registry() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let source = adapter(SourceId::Claude);
+    let transcript = root.path().join("titled.jsonl");
+    fs::write(
+        &transcript,
+        concat!(
+            "{\"type\":\"user\",\"entrypoint\":\"cli\",\"timestamp\":\"2024-01-01T00:00:00.000Z\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"排查登录超时\"}]}}\n",
+            "{\"type\":\"assistant\",\"entrypoint\":\"cli\",\"timestamp\":\"2024-01-01T00:00:02.500Z\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"已定位问题。\"}]}}\n",
+            "{\"type\":\"custom-title\",\"customTitle\":\"登录超时排查\",\"sessionId\":\"claude-titled\"}\n",
+            "{\"type\":\"ai-title\",\"aiTitle\":\"修复登录超时\",\"sessionId\":\"claude-titled\"}\n"
+        ),
+    )
+    .unwrap();
+    let mut payload = json!({
+        "hook_event_name": "Stop",
+        "session_id": "claude-titled",
+        "transcript_path": transcript,
+        "cwd": root.path(),
+        "entrypoint": "cli",
+        "stop_hook_active": false,
+        "last_assistant_message": "已定位问题。"
+    });
+    let normalize = |payload: &Value| {
+        let mut call = HookCall::new(payload.clone(), Clock(2000));
+        call.claude_only_interactive = true;
+        source.parse_hook_event(call).unwrap().unwrap()
+    };
+    let event = source
+        .normalize_event(normalize(&payload), &ctx)
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.session_title, "登录超时排查");
+    assert_eq!(event.duration_ms, Some(2500));
+
+    fs::write(
+        &transcript,
+        concat!(
+            "{\"type\":\"user\",\"entrypoint\":\"cli\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"继续\"}]}}\n",
+            "{\"type\":\"assistant\",\"entrypoint\":\"cli\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"完成。\"}]}}\n"
+        ),
+    )
+    .unwrap();
+    payload["session_id"] = json!("claude-registry");
+    write(
+        &ctx.home.join(".claude/sessions/42.json"),
+        json!({"sessionId": "claude-registry", "name": "注册表中的会话", "nameSource": "auto"}),
+    );
+    let event = source
+        .normalize_event(normalize(&payload), &ctx)
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.session_title, "注册表中的会话");
+
+    let mut watch = WatchSessions::default();
+    watch.claude_quiet_ms = 500;
+    watch.claude_only_interactive = true;
+    for record in [
+        json!({"type": "ai-title", "aiTitle": "自动标题"}),
+        json!({"type": "user", "entrypoint": "cli", "message": {"content": [{"type": "text", "text": "检查工程"}]}}),
+        json!({"type": "assistant", "entrypoint": "cli", "message": {"content": [{"type": "text", "text": "检查完成。"}]}}),
+        json!({"type": "custom-title", "customTitle": "手动标题"}),
+    ] {
+        watch.claude_record("claude-watch-title", &record, 2000, false);
+    }
+    let events = watch.flush(2600);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].session_title, "手动标题");
+    assert_eq!(events[0].output, "检查完成。");
+}

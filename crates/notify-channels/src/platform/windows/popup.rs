@@ -83,7 +83,6 @@ struct Palette {
     muted: COLORREF,
     tile: COLORREF,
     action: COLORREF,
-    pressed: COLORREF,
     on_action: COLORREF,
 }
 
@@ -108,20 +107,19 @@ impl Palette {
                 muted: GetSysColor(COLOR_WINDOWTEXT),
                 tile: GetSysColor(COLOR_BTNFACE),
                 action: GetSysColor(COLOR_HIGHLIGHT),
-                pressed: GetSysColor(COLOR_HIGHLIGHT),
                 on_action: GetSysColor(COLOR_HIGHLIGHTTEXT),
             };
         }
         let colors = if dark {
             [
-                0x25201d, 0x59463b, 0xfff4ec, 0xceb9ad, 0x492f25, 0xf0a082, 0xffb598, 0x291a14,
+                0x25201d, 0x59463b, 0xfff4ec, 0xceb9ad, 0x492f25, 0xf0a082, 0x291a14,
             ]
         } else {
             [
-                0xfffcf8, 0xe6dad0, 0x2a211d, 0x695b52, 0xf6e3d9, 0x963d24, 0x7e301c, 0xffffff,
+                0xfffcf8, 0xe6dad0, 0x2a211d, 0x695b52, 0xf6e3d9, 0x963d24, 0xffffff,
             ]
         };
-        let [surface, border, text, muted, tile, action, pressed, on_action] =
+        let [surface, border, text, muted, tile, action, on_action] =
             colors.map(|rgb: u32| rgb.swap_bytes() >> 8);
         Self {
             surface,
@@ -130,7 +128,6 @@ impl Palette {
             muted,
             tile,
             action,
-            pressed,
             on_action,
         }
     }
@@ -243,6 +240,23 @@ impl Text {
         SelectObject(dc, old);
         height
     }
+
+    unsafe fn measure(&self, dc: HDC) -> i32 {
+        if self.value.is_empty() {
+            return 0;
+        }
+        let mut bounds = self.bounds;
+        let old = SelectObject(dc, self.font);
+        DrawTextW(
+            dc,
+            self.value.as_ptr(),
+            self.value.len() as i32,
+            &mut bounds,
+            self.flags | DT_CALCRECT,
+        );
+        SelectObject(dc, old);
+        bounds.right - bounds.left
+    }
 }
 
 fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
@@ -270,7 +284,7 @@ struct CardWindow<'a> {
     text: Vec<Text>,
     painted: Cell<bool>,
     // Each Text stores the handle of one of these fonts.
-    _fonts: [Font; 3],
+    _fonts: [Font; 4],
 }
 
 impl<'a> CardWindow<'a> {
@@ -278,12 +292,13 @@ impl<'a> CardWindow<'a> {
         let px = |dip| scale(dip, dpi);
         let card = &notice.card;
         let palette = Palette::new(notice.dark);
-        let [heading, body, small] = [
-            Font::new(px(16), FW_SEMIBOLD),
+        let [heading, body, small, button] = [
+            Font::new(px(15), FW_SEMIBOLD),
             Font::new(px(14), FW_NORMAL),
             Font::new(px(12), FW_NORMAL),
+            Font::new(px(12), FW_SEMIBOLD),
         ];
-        if [heading.0, body.0, small.0]
+        if [heading.0, body.0, small.0, button.0]
             .iter()
             .any(|font| font.is_null())
         {
@@ -291,17 +306,17 @@ impl<'a> CardWindow<'a> {
         }
         let width = px(394).min(area.right - area.left - px(24));
         let available_height = area.bottom - area.top - px(24);
-        if width < px(220) || available_height < px(150) {
+        if width < px(220) || available_height < px(120) {
             return Err(io::Error::other("work area is too small"));
         }
-        let pad = px(18);
+        let pad = px(16);
         let right = width - pad;
-        let close_bounds = rect(right - px(32), px(12), right, px(44));
-        let heading_left = pad + px(54);
+        let close_bounds = rect(right - px(28), px(10), right, px(38));
+        let heading_left = pad + px(50);
         let heading_top = if card.context.is_empty() {
-            px(26)
+            px(23)
         } else {
-            px(17)
+            px(13)
         };
         let text_right = close_bounds.left - px(8);
         let mut text = vec![Text::new(
@@ -314,7 +329,7 @@ impl<'a> CardWindow<'a> {
         if !card.context.is_empty() {
             text.push(Text::new(
                 &card.context,
-                rect(heading_left, px(39), text_right, px(58)),
+                rect(heading_left, px(35), text_right, px(53)),
                 palette.muted,
                 LINE,
                 &small,
@@ -325,7 +340,7 @@ impl<'a> CardWindow<'a> {
         if dc.is_null() {
             return Err(io::Error::last_os_error());
         }
-        let mut bottom = px(58);
+        let mut bottom = px(54);
         for (value, is_task, color, font) in [
             (&card.result, false, palette.text, &body),
             (&card.prompt, true, palette.muted, &small),
@@ -333,14 +348,14 @@ impl<'a> CardWindow<'a> {
             if value.is_empty() {
                 continue;
             }
-            let top = bottom + px(12);
-            let max_height = (available_height - top - px(78)).clamp(0, px(88));
+            let top = bottom + px(10);
+            let max_height = (available_height - top - px(62)).clamp(0, px(84));
             if max_height < px(18) {
                 break;
             }
             let left = if is_task {
                 let label = if card.english { "Task" } else { "任务" };
-                let left = pad + px(33);
+                let left = pad + px(32);
                 text.push(Text::new(
                     label,
                     rect(pad, top, left, top + px(18)),
@@ -364,7 +379,6 @@ impl<'a> CardWindow<'a> {
             section.bounds.bottom = bottom;
             text.push(section);
         }
-        ReleaseDC(null_mut(), dc);
 
         let action = match (notice.target.is_some(), card.english) {
             (true, true) => "Return to workspace",
@@ -383,14 +397,13 @@ impl<'a> CardWindow<'a> {
             let label = if card.english { "Duration" } else { "耗时" };
             format!("{label}  {}", card.duration)
         };
-        let divider = bottom + px(15);
-        let footer = divider + px(12);
-        let button_width = if notice.target.is_some() && card.english {
-            px(145)
-        } else {
-            px(92)
-        };
-        let action_bounds = rect(right - button_width, footer, right, footer + px(34));
+        let divider = bottom + px(12);
+        let footer = divider + px(8);
+        let action_height = px(28);
+        let label_width =
+            Text::new(action, rect(0, 0, 0, 0), palette.action, LINE, &button).measure(dc);
+        let button_width = (label_width + px(24)).max(px(56));
+        let action_bounds = rect(right - button_width, footer, right, footer + action_height);
         text.push(Text::new(
             &duration,
             rect(
@@ -403,6 +416,7 @@ impl<'a> CardWindow<'a> {
             LINE,
             &small,
         ));
+        ReleaseDC(null_mut(), dc);
         let icon_size = px(if notice.claude { 24 } else { 28 });
         Ok(Self {
             title: wide(&card.title()),
@@ -410,7 +424,7 @@ impl<'a> CardWindow<'a> {
             action,
             close,
             dpi,
-            bounds: rect(0, 0, width, action_bounds.bottom + pad),
+            bounds: rect(0, 0, width, action_bounds.bottom + px(14)),
             close_bounds,
             action_bounds,
             divider,
@@ -419,7 +433,7 @@ impl<'a> CardWindow<'a> {
             palette,
             text,
             painted: Cell::new(false),
-            _fonts: [heading, body, small],
+            _fonts: [heading, body, small, button],
         })
     }
 
@@ -438,17 +452,17 @@ impl<'a> CardWindow<'a> {
             );
             rounded(
                 dc,
-                rect(pad, px(16), pad + px(42), px(58)),
+                rect(pad, px(14), pad + px(40), px(54)),
                 px(20),
                 self.palette.tile,
                 None,
             );
             if !self.icon.0.is_null() {
-                let offset = (px(42) - self.icon_size) / 2;
+                let offset = (px(40) - self.icon_size) / 2;
                 DrawIconEx(
                     dc,
                     pad + offset,
-                    px(16) + offset,
+                    px(14) + offset,
                     self.icon.0,
                     self.icon_size,
                     self.icon_size,
@@ -475,17 +489,31 @@ impl<'a> CardWindow<'a> {
     unsafe fn paint_button(&self, item: &DRAWITEMSTRUCT) {
         let close = item.CtlID == u32::from(CLOSE);
         let pressed = item.itemState & ODS_SELECTED != 0;
-        let (label, fg, bg) = match (close, pressed) {
-            (true, true) => ("×", self.palette.text, self.palette.tile),
-            (true, false) => ("×", self.palette.muted, self.palette.surface),
-            (false, true) => (self.action, self.palette.on_action, self.palette.pressed),
-            (false, false) => (self.action, self.palette.on_action, self.palette.action),
+        let (label, fg, bg, font) = match (close, pressed) {
+            (true, true) => ("×", self.palette.text, self.palette.tile, &self._fonts[0]),
+            (true, false) => (
+                "×",
+                self.palette.muted,
+                self.palette.surface,
+                &self._fonts[0],
+            ),
+            (false, true) => (
+                self.action,
+                self.palette.on_action,
+                self.palette.action,
+                &self._fonts[3],
+            ),
+            (false, false) => (
+                self.action,
+                self.palette.action,
+                self.palette.tile,
+                &self._fonts[3],
+            ),
         };
         let background = CreateSolidBrush(self.palette.surface);
         FillRect(item.hDC, &item.rcItem, background);
         DeleteObject(background);
         rounded(item.hDC, item.rcItem, scale(14, self.dpi), bg, None);
-        let font = &self._fonts[if close { 0 } else { 1 }];
         Text::new(label, item.rcItem, fg, LINE | DT_CENTER, font).draw(item.hDC, 0);
         if item.itemState & ODS_FOCUS != 0 {
             let mut focus = item.rcItem;

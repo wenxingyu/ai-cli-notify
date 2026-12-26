@@ -438,6 +438,7 @@ mod tests {
             event_id: "test".into(),
             source: "codex".into(),
             session_id: "desktop-test".into(),
+            session_title: String::new(),
             turn_id: None,
             cwd: Some(PathBuf::from("project")),
             origin: Origin::Cli,
@@ -467,5 +468,77 @@ mod tests {
         let card = DesktopCard::for_windows(&note, &settings);
         assert_eq!(card.heading, "Confirmation needed");
         assert_eq!(card.result, "Apply the change?");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_card_leads_claude_notice_with_task_name_and_status() {
+        use notify_types::Task;
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let env = Environment::default();
+        let paths = notify_config::Paths::resolve(
+            root.into(),
+            root.join("ai-reminder.exe"),
+            root.into(),
+            &env,
+            false,
+        );
+        let settings = Settings::save_patch(
+            &paths,
+            &env,
+            Some(serde_json::json!({"ui": {"language": "zh-CN"}})),
+        )
+        .unwrap();
+        let mut note = Notification {
+            event_id: "test".into(),
+            source: "claude".into(),
+            session_id: "desktop-test".into(),
+            session_title: "Session 标题显示与提示信息".into(),
+            turn_id: None,
+            cwd: Some(PathBuf::from("C:/Code/ai-cli-notify")),
+            origin: Origin::Watch,
+            timestamp: 0,
+            kind: NotificationKind::Complete,
+            task: Task {
+                title: "Claude 完成".into(),
+                output: "**已修复登录超时。**".into(),
+                user_text: "优化提示信息".into(),
+                duration_ms: Some(60_000),
+                ..Task::default()
+            },
+        };
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "优化提示信息");
+        assert_eq!(card.context, "Session 标题显示与提示信息 · Claude 已完成");
+        assert_eq!(card.result, "已修复登录超时。");
+        assert_eq!(card.prompt, "");
+        assert_eq!(card.duration, "1m 0s");
+
+        note.kind = NotificationKind::Error;
+        note.task.title = "Claude 失败: boom".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "优化提示信息");
+        assert_eq!(card.context, "Session 标题显示与提示信息 · Claude 失败");
+
+        note.session_title = "优化提示信息".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "优化提示信息");
+        assert_eq!(card.context, "Claude 失败");
+
+        note.session_title.clear();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "优化提示信息");
+        assert_eq!(card.context, "Claude 失败");
+
+        note.task.user_text.clear();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "Claude 失败");
+        assert_eq!(card.context, "");
+
+        note.session_title = "Session 标题显示与提示信息".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "Session 标题显示与提示信息");
+        assert_eq!(card.context, "Claude 失败");
     }
 }

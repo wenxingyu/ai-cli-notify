@@ -78,6 +78,8 @@ pub struct Event {
     pub origin: Origin,
     pub kind: EventKind,
     pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub session_title: String,
     pub parent_session_id: Option<String>,
     pub turn_id: Option<String>,
     pub cwd: Option<PathBuf>,
@@ -99,6 +101,7 @@ impl Event {
             kind,
             observed_at: now,
             session_id: None,
+            session_title: String::new(),
             parent_session_id: None,
             turn_id: None,
             cwd: None,

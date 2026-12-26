@@ -14,6 +14,49 @@ fn is_claude_completion(note: &Notification) -> bool {
         && matches!(note.origin, Origin::Hook | Origin::Watch)
 }
 
+fn claude_status(kind: NotificationKind, english: bool) -> &'static str {
+    match (kind, english) {
+        (NotificationKind::Complete, false) => "Claude 已完成",
+        (NotificationKind::Complete, true) => "Claude completed",
+        (NotificationKind::Error, false) => "Claude 失败",
+        (NotificationKind::Error, true) => "Claude failed",
+        (NotificationKind::Confirm, false) => "Claude 需要确认",
+        (NotificationKind::Confirm, true) => "Claude needs confirmation",
+    }
+}
+
+fn claude_task_prompt(note: &Notification) -> String {
+    let prompt = completion_preview(&note.task.user_text, 40);
+    if !prompt.is_empty() {
+        return prompt;
+    }
+    if note.kind == NotificationKind::Complete {
+        let title = note.task.title.trim();
+        if !title.is_empty() && title != "Claude 完成" {
+            return completion_preview(title, 40);
+        }
+    }
+    String::new()
+}
+
+fn claude_header(note: &Notification, english: bool) -> (String, String) {
+    let status = claude_status(note.kind, english);
+    let session = completion_preview(&note.session_title, 40);
+    let task = claude_task_prompt(note);
+    if !task.is_empty() {
+        let context = if session.is_empty() || session == task {
+            status.to_owned()
+        } else {
+            format!("{session} · {status}")
+        };
+        (task, context)
+    } else if !session.is_empty() {
+        (session, status.to_owned())
+    } else {
+        (status.to_owned(), String::new())
+    }
+}
+
 pub(crate) fn desktop_titles(settings: &Settings, note: &Notification) -> (String, String) {
     let english = desktop_english(settings);
     match note.kind {
@@ -53,7 +96,17 @@ pub(crate) fn desktop_titles(settings: &Settings, note: &Notification) -> (Strin
         }
         NotificationKind::Complete if is_claude_completion(note) => {
             let completion = DesktopCard::new(note, english);
-            (completion.title(), completion.body())
+            let body = completion.body();
+            if completion.context.is_empty() {
+                (completion.heading, body)
+            } else if body.is_empty() {
+                (completion.heading, completion.context)
+            } else {
+                (
+                    completion.heading,
+                    format!("{}\n{}", completion.context, body),
+                )
+            }
         }
         NotificationKind::Complete => {
             let duration = note
@@ -85,33 +138,29 @@ pub(crate) struct DesktopCard {
 
 impl DesktopCard {
     fn new(note: &Notification, english: bool) -> Self {
-        let (heading, project) = if is_claude_completion(note) && note.task.title == "Claude 完成"
-        {
-            let status = if english {
-                "Claude completed"
-            } else {
-                "Claude 已完成"
+        let result = completion_preview(&plain_reply(&note.task.output), 120);
+        let duration = note
+            .task
+            .duration_ms
+            .map(format_duration)
+            .unwrap_or_default();
+        if note.source == "claude" {
+            let (heading, context) = claude_header(note, english);
+            return Self {
+                heading,
+                context,
+                result,
+                prompt: String::new(),
+                duration,
+                english,
             };
-            let project = note
-                .cwd
-                .as_deref()
-                .and_then(Path::file_name)
-                .map(|name| completion_preview(&name.to_string_lossy(), 40))
-                .unwrap_or_default();
-            (status.into(), project)
-        } else {
-            (note.task.title.clone(), String::new())
-        };
+        }
         Self {
-            heading,
-            context: project,
-            result: completion_preview(&plain_reply(&note.task.output), 120),
+            heading: note.task.title.clone(),
+            context: String::new(),
+            result,
             prompt: completion_preview(&note.task.user_text, 65),
-            duration: note
-                .task
-                .duration_ms
-                .map(format_duration)
-                .unwrap_or_default(),
+            duration,
             english,
         }
     }
@@ -119,6 +168,17 @@ impl DesktopCard {
     #[cfg(windows)]
     pub(crate) fn for_windows(note: &Notification, settings: &Settings) -> Self {
         let mut card = Self::new(note, desktop_english(settings));
+        if note.source == "claude" {
+            if card.result.is_empty()
+                && matches!(
+                    note.kind,
+                    NotificationKind::Confirm | NotificationKind::Error
+                )
+            {
+                card.result = desktop_titles(settings, note).1;
+            }
+            return card;
+        }
         let source = super::super::source_name(&note.source);
         let project = note
             .cwd

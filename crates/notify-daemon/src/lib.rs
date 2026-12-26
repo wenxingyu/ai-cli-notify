@@ -405,6 +405,7 @@ mod tests {
             event_id: "evt".into(),
             source: "codex".into(),
             session_id: "session".into(),
+            session_title: String::new(),
             turn_id: None,
             cwd: None,
             origin: Origin::Watch,

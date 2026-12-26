@@ -8,7 +8,7 @@ use crate::{
     SourceAdapter, SourceId,
 };
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub(crate) struct Claude;
 const ID: SourceId = SourceId::Claude;
@@ -55,7 +55,7 @@ impl SourceAdapter for Claude {
             None
         })
     }
-    fn normalize_event(&self, hook: HookEvent, _ctx: &InstallContext) -> Result<Option<Event>> {
+    fn normalize_event(&self, hook: HookEvent, ctx: &InstallContext) -> Result<Option<Event>> {
         let call = hook.call;
         let value = &call.json;
         if value["isSidechain"] == true
@@ -75,11 +75,11 @@ impl SourceAdapter for Claude {
 
         let mut output = text(&value["last_assistant_message"]);
         let mut user = String::new();
+        let mut turn = Turn::default();
         if let Some(records) = transcript
             .as_deref()
             .and_then(|p| jsonl_tail(p, 256 * 1024).ok())
         {
-            let mut turn = Turn::default();
             for record in records {
                 turn.observe(&record, call.now.0);
             }
@@ -92,15 +92,22 @@ impl SourceAdapter for Claude {
                 return Ok(None);
             }
             if output.is_empty() {
-                output = turn.assistant;
+                output = turn.assistant.clone();
             }
-            user = turn.user;
+            user.clone_from(&turn.user);
         }
         if output.is_empty() {
             return Ok(None);
         }
         let mut event = hook_completion(ID, value, call.now.0, output);
         event.user_text = user;
+        event.duration_ms = turn.duration();
+        let session = event.session_id.clone().unwrap_or_default();
+        event.session_title = turn
+            .title()
+            .or_else(|| registry_title(&ctx.home, &session))
+            .map(bounded_title)
+            .unwrap_or_default();
         if is_failure(&event.output) {
             task_error(&mut event, "Claude");
         } else {
@@ -204,6 +211,45 @@ fn is_failure(output: &str) -> bool {
         .any(|marker| output.to_lowercase().contains(marker))
 }
 
+fn bounded_title(title: String) -> String {
+    title.chars().take(120).collect()
+}
+
+/// Live sessions publish their display name under `~/.claude/sessions/<pid>.json`.
+fn registry_title(home: &Path, session: &str) -> Option<String> {
+    if session.is_empty() {
+        return None;
+    }
+    let mut derived = None;
+    for entry in std::fs::read_dir(home.join(".claude").join("sessions"))
+        .ok()?
+        .flatten()
+    {
+        if entry.path().extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(entry.path()) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
+            continue;
+        };
+        if value["sessionId"].as_str() != Some(session) {
+            continue;
+        }
+        let name = text(&value["name"]);
+        if name.is_empty() {
+            continue;
+        }
+        if value["nameSource"].as_str() == Some("derived") {
+            derived.get_or_insert(name);
+        } else {
+            return Some(name);
+        }
+    }
+    derived
+}
+
 #[derive(Default)]
 pub(crate) struct Turn {
     sdk: bool,
@@ -213,6 +259,8 @@ pub(crate) struct Turn {
     waiting_on_tool: bool,
     notified: bool,
     cwd: Option<PathBuf>,
+    custom_title: Option<String>,
+    ai_title: Option<String>,
     user: String,
     assistant: String,
 }
@@ -224,6 +272,17 @@ fn has_block(record: &Value, kind: &str) -> bool {
 }
 
 impl Turn {
+    fn duration(&self) -> Option<u64> {
+        self.assistant_at?.checked_sub(self.user_at?)
+    }
+
+    fn title(&self) -> Option<String> {
+        self.custom_title
+            .as_deref()
+            .or(self.ai_title.as_deref())
+            .map(str::to_owned)
+    }
+
     pub(crate) fn deadline(&self, interactive_only: bool) -> Option<u64> {
         self.due
             .filter(|_| !self.notified && !self.waiting_on_tool && !(self.sdk && interactive_only))
@@ -248,6 +307,8 @@ impl Turn {
         }
         let time = timestamp(&record["timestamp"]).unwrap_or(now);
         match record["type"].as_str() {
+            Some("custom-title") => self.custom_title = optional(&text(&record["customTitle"])),
+            Some("ai-title") => self.ai_title = optional(&text(&record["aiTitle"])),
             Some("user") if has_block(record, "tool_result") => {
                 self.waiting_on_tool = true;
                 self.due = None;
@@ -306,6 +367,7 @@ impl Turn {
         self.due = None;
         let mut event = Event::new(ID, Origin::Watch, EventKind::Completed, now);
         event.session_id = optional(session);
+        event.session_title = self.title().map(bounded_title).unwrap_or_default();
         event.cwd = self.cwd.clone();
         event.user_text = self.user.clone();
         event.output = self.assistant.clone();

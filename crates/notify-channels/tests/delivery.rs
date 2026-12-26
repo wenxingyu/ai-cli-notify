@@ -46,6 +46,7 @@ impl Harness {
                 event_id: "p4-test-id".into(),
                 source: "claude".into(),
                 session_id: "test".into(),
+                session_title: String::new(),
                 turn_id: Some("turn".into()),
                 cwd: Some(root.to_owned()),
                 origin: Origin::Cli,
@@ -137,7 +138,7 @@ fn answer(mut socket: TcpStream, status: &str, extra_headers: &str, body: &str) 
 }
 
 #[test]
-fn claude_hook_desktop_notice_shows_project_result_and_task() {
+fn claude_hook_desktop_notice_leads_with_task_and_status() {
     let mut harness = Harness::new(json!({
         "ui":{"language":"zh-CN"}, "channels":{"desktop":{"enabled":true}}
     }));
@@ -157,11 +158,64 @@ fn claude_hook_desktop_notice_shows_project_result_and_task() {
         .iter()
         .any(|item| item.channel == "desktop" && item.ok));
     let notice = recv.try_recv().unwrap();
-    assert_eq!(notice.title, "Claude 已完成 · demo-project");
+    assert_eq!(notice.title, "修复登录超时");
     assert_eq!(
         notice.body,
-        "结果：已修复登录超时。 相关测试已通过，见 login.rs。\n任务：修复登录超时"
+        "Claude 已完成\n结果：已修复登录超时。 相关测试已通过，见 login.rs。"
     );
+}
+
+#[test]
+fn claude_session_title_forms_the_subtitle_line() {
+    let mut harness = Harness::new(json!({
+        "ui":{"language":"zh-CN"}, "channels":{"desktop":{"enabled":true}}
+    }));
+    let note = &mut harness.request.notification;
+    note.origin = Origin::Hook;
+    note.session_title = "登录超时排查".into();
+    note.task.title = "Claude 完成".into();
+    note.task.output = "已修复。".into();
+    note.task.user_text = "修复登录超时".into();
+    note.task.duration_ms = Some(90_000);
+    let (send, recv) = mpsc::channel();
+    harness.request.desktop_sink = Some(Arc::new(move |notice| send.send(notice).is_ok()));
+
+    let result = submit(harness.request).unwrap().wait().unwrap();
+    assert!(result
+        .results
+        .iter()
+        .any(|item| item.channel == "desktop" && item.ok));
+    let notice = recv.try_recv().unwrap();
+    assert_eq!(notice.title, "修复登录超时");
+    assert_eq!(
+        notice.body,
+        "登录超时排查 · Claude 已完成\n结果：已修复。\n耗时：1m 30s"
+    );
+}
+
+#[test]
+fn claude_session_title_is_used_when_task_prompt_is_missing() {
+    let mut harness = Harness::new(json!({
+        "ui":{"language":"zh-CN"}, "channels":{"desktop":{"enabled":true}}
+    }));
+    let note = &mut harness.request.notification;
+    note.origin = Origin::Hook;
+    note.session_title = "登录超时排查".into();
+    note.task.title = "Claude 完成".into();
+    note.task.output = "已修复。".into();
+    note.task.user_text = String::new();
+    note.task.duration_ms = None;
+    let (send, recv) = mpsc::channel();
+    harness.request.desktop_sink = Some(Arc::new(move |notice| send.send(notice).is_ok()));
+
+    let result = submit(harness.request).unwrap().wait().unwrap();
+    assert!(result
+        .results
+        .iter()
+        .any(|item| item.channel == "desktop" && item.ok));
+    let notice = recv.try_recv().unwrap();
+    assert_eq!(notice.title, "登录超时排查");
+    assert_eq!(notice.body, "Claude 已完成\n结果：已修复。");
 }
 
 #[test]

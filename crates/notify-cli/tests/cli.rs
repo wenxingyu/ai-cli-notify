@@ -89,34 +89,40 @@ fn code(output: &Output, expected: i32) {
 #[cfg(windows)]
 #[test]
 fn windows_popup_renders_without_optional_text() {
-    let sandbox = Sandbox::new();
-    let notice = json!({
-        "protocol": 1,
-        "card": {
+    for card in [
+        json!({
             "heading": "Test notification", "context": "Claude", "english": true,
             "result": "", "prompt": "", "duration": ""
-        },
-        "claude": true, "dark": false, "target": null
-    });
-    let mut child = sandbox.spawn(
-        &["--internal-desktop-popup"],
-        &serde_json::to_vec(&notice).unwrap(),
-    );
-    let mut stdout = child.stdout.take().unwrap();
-    let (send, receive) = std::sync::mpsc::channel();
-    let reader = std::thread::spawn(move || {
-        let mut ready = [0];
-        let _ = send.send(stdout.read_exact(&mut ready).map(|()| ready));
-    });
-    let ready = receive.recv_timeout(Duration::from_secs(10));
-    let _ = child.kill();
-    let status = child.wait().unwrap();
-    reader.join().unwrap();
-    assert_eq!(
-        ready.expect("popup startup timed out").unwrap_or([0]),
-        *b"1",
-        "popup exited with {status}"
-    );
+        }),
+        json!({
+            "heading": "修复登录超时", "context": "通知卡片样式优化 · Claude 已完成", "english": false,
+            "result": "已修复登录超时。", "prompt": "", "duration": "1m 0s"
+        }),
+    ] {
+        let sandbox = Sandbox::new();
+        let notice = json!({
+            "protocol": 1, "card": card, "claude": true, "dark": false, "target": null
+        });
+        let mut child = sandbox.spawn(
+            &["--internal-desktop-popup"],
+            &serde_json::to_vec(&notice).unwrap(),
+        );
+        let mut stdout = child.stdout.take().unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let mut ready = [0];
+            let _ = send.send(stdout.read_exact(&mut ready).map(|()| ready));
+        });
+        let ready = receive.recv_timeout(Duration::from_secs(10));
+        let _ = child.kill();
+        let status = child.wait().unwrap();
+        reader.join().unwrap();
+        assert_eq!(
+            ready.expect("popup startup timed out").unwrap_or([0]),
+            *b"1",
+            "popup exited with {status}"
+        );
+    }
 }
 
 struct Server {

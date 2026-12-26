@@ -221,6 +221,7 @@ impl Session {
             event_id: event.event_id.clone(),
             source: event.source.clone(),
             session_id: event.session_id.clone(),
+            session_title: event.session_title.clone(),
             turn_id: event.turn_id.clone().or_else(|| self.turn_id.clone()),
             cwd: event.cwd.clone(),
             timestamp: event.timestamp,

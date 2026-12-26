@@ -44,6 +44,7 @@ pub fn core_event(source: notify_sources::Event) -> Event {
         kind,
     );
     event.turn_id = source.turn_id;
+    event.session_title = source.session_title;
     event.parent_session_id = source.parent_session_id;
     event.cwd = source.cwd;
     event.timestamp = source.observed_at;
