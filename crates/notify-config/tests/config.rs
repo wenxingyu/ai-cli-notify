@@ -163,6 +163,7 @@ fn typed_views_preserve_legacy_coercion_and_defaults() {
     let sandbox = tempfile::tempdir().unwrap();
     let process = Environment::default();
     let picked = paths(sandbox.path(), &process, false);
+    assert!(Settings::load(&picked, &process).ui().confirm_alert_enabled);
     file(
         &picked.settings(),
         serde_json::to_vec(&json!({

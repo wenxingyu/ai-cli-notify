@@ -28,7 +28,7 @@
     "forceMaximizeOnFocus": false,
     "focusTarget": "auto",
     "confirmAlert": {
-      "enabled": false
+      "enabled": true
     },
     "notificationMode": "hooks",
     "hideDockIcon": false

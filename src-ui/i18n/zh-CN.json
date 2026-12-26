@@ -204,7 +204,7 @@
   "section.sound.title": "提示音",
   "section.sound.sub": "语音播报与提示音设置（支持自定义 .wav）",
   "watch.confirmEnabled": "确认提醒",
-  "watch.confirmUsageHint": "开启建议：当 Codex 需要你交互确认时提醒（Plan 选项框/提交，或回合末尾的确认提问），不会因流式输出的普通文本触发。关闭后：不会提醒确认，且这类交互回合不会被当作「任务完成」。",
+  "watch.confirmUsageHint": "开启后：当 Claude 需要你的权限或输入（权限确认、提问、MCP 交互等）或 Codex 需要交互确认时提醒，不会因流式输出的普通文本触发。关闭后：不会提醒确认，这类等待输入的回合也不会被当作「任务完成」。",
   "advanced.autoFocus": "点击通知切回工作界面",
   "advanced.forceMaximize": "切回时强制最大化（WSL / 终端也生效）",
   "advanced.forceMaximizeHint": "任务执行中最小化后，点击通知会恢复为最大化窗口。",

@@ -266,10 +266,7 @@ pub fn deliver_note(
     native_bridge: bool,
     desktop_sink: Option<notify_channels::DesktopSink>,
 ) -> io::Result<notify_channels::Delivery> {
-    if note.origin == Origin::Watch
-        && note.kind == NotificationKind::Confirm
-        && !profile.settings.ui().confirm_alert_enabled
-    {
+    if note.kind == NotificationKind::Confirm && !profile.settings.ui().confirm_alert_enabled {
         return Ok(notify_channels::Delivery::skip(
             "confirmation notifications disabled",
         ));
@@ -388,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn watch_confirmation_gate_is_shared_before_delivery() {
+    fn confirmation_gate_is_shared_for_watch_and_hook_origins() {
         let root = tempfile::tempdir().unwrap();
         fs::write(
             root.path().join("settings.json"),
@@ -401,9 +398,9 @@ mod tests {
         )
         .unwrap();
         let profile = profile(root.path());
-        let note = Notification {
+        let mut note = Notification {
             event_id: "evt".into(),
-            source: "codex".into(),
+            source: "claude".into(),
             session_id: "session".into(),
             session_title: String::new(),
             turn_id: None,
@@ -413,12 +410,15 @@ mod tests {
             kind: NotificationKind::Confirm,
             task: Task::default(),
         };
-        let report = deliver_note(&profile, &note, false, false, false, None).unwrap();
-        assert!(report.skipped);
-        assert_eq!(
-            report.reason.as_deref(),
-            Some("confirmation notifications disabled")
-        );
+        for origin in [Origin::Watch, Origin::Hook] {
+            note.origin = origin;
+            let report = deliver_note(&profile, &note, false, false, false, None).unwrap();
+            assert!(report.skipped);
+            assert_eq!(
+                report.reason.as_deref(),
+                Some("confirmation notifications disabled")
+            );
+        }
         let ignored = deliver_event(
             &profile,
             &Event::new(
@@ -434,5 +434,46 @@ mod tests {
         .unwrap();
         assert!(ignored.skipped);
         assert_eq!(ignored.reason.as_deref(), Some("no actionable event"));
+    }
+
+    #[test]
+    fn confirmation_alerts_are_enabled_by_default() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("settings.json"),
+            serde_json::to_vec(&json!({
+                "version": 2,
+                "channels": {
+                    "desktop": {"enabled": false},
+                    "sound": {"enabled": false},
+                    "webhook": {"enabled": false},
+                    "telegram": {"enabled": false},
+                    "email": {"enabled": false},
+                    "gotify": {"enabled": false}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let profile = profile(root.path());
+        assert!(profile.settings.ui().confirm_alert_enabled);
+        let note = Notification {
+            event_id: "evt".into(),
+            source: "claude".into(),
+            session_id: "session".into(),
+            session_title: "修复登录超时".into(),
+            turn_id: None,
+            cwd: None,
+            origin: Origin::Hook,
+            timestamp: 0,
+            kind: NotificationKind::Confirm,
+            task: Task::default(),
+        };
+        let report = deliver_note(&profile, &note, false, false, false, None).unwrap();
+        assert!(report.skipped);
+        assert_eq!(
+            report.reason.as_deref(),
+            Some("No notification channels enabled")
+        );
     }
 }

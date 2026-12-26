@@ -1,5 +1,5 @@
 use super::{
-    apply_event_blocks, find_in_blocks, hook_completion, jsonl_head, jsonl_tail, migrate_flat,
+    apply_event_blocks, find_in_blocks, hook_completion, jsonl_head, jsonl_tail, key, migrate_flat,
     optional, owned_command, path_at, str_at, task_error, text, timestamp,
 };
 use crate::adapter::{command_hook, hook_event, pretty, require_object};
@@ -12,6 +12,14 @@ use std::path::{Path, PathBuf};
 
 pub(crate) struct Claude;
 const ID: SourceId = SourceId::Claude;
+const EVENTS: [&str; 2] = ["Stop", "Notification"];
+const INPUT_NOTIFICATIONS: [&str; 5] = [
+    "permission_prompt",
+    "worker_permission_prompt",
+    "elicitation_dialog",
+    "elicitation_url_dialog",
+    "agent_needs_input",
+];
 
 impl SourceAdapter for Claude {
     fn source_id(&self) -> SourceId {
@@ -33,29 +41,28 @@ impl SourceAdapter for Claude {
         let path = self.settings_path(ctx);
         let found = config::read_json(&path)?.is_some_and(|root| {
             let hooks = &root["hooks"];
-            hooks
-                .as_array()
-                .is_some_and(|list| list.iter().any(|v| owned_command(v, ID, ctx)))
-                || hooks.as_object().is_some_and(|events| {
-                    events
-                        .values()
-                        .any(|blocks| find_in_blocks(blocks, |entry| owned_command(entry, ID, ctx)))
-                })
+            EVENTS
+                .iter()
+                .all(|event| find_in_blocks(&hooks[*event], |entry| owned_command(entry, ID, ctx)))
         });
         Ok(HookStatus::new(path, found))
     }
     fn preview_hooks(&self, ctx: &InstallContext) -> Result<String> {
-        pretty(json!({"hooks":{"Stop":[{"hooks":[command_hook(ctx.command(ID, &["--force"])?)]}]}}))
+        let hook = command_hook(ctx.command(ID, &["--force"])?);
+        pretty(
+            json!({"hooks":{"Stop":[{"hooks":[hook.clone()]}],"Notification":[{"hooks":[hook]}]}}),
+        )
     }
     fn parse_hook_event(&self, call: HookCall) -> Result<Option<HookEvent>> {
         require_object(&call)?;
-        Ok(if call.json["hook_event_name"] == "Stop" {
-            hook_event(ID, call, "Stop")
-        } else {
-            None
+        Ok(match call.json["hook_event_name"].as_str() {
+            Some("Stop") => hook_event(ID, call, "Stop"),
+            Some("Notification") => hook_event(ID, call, "Notification"),
+            _ => None,
         })
     }
     fn normalize_event(&self, hook: HookEvent, ctx: &InstallContext) -> Result<Option<Event>> {
+        let notification = hook.name == "Notification";
         let call = hook.call;
         let value = &call.json;
         if value["isSidechain"] == true
@@ -71,6 +78,9 @@ impl SourceAdapter for Claude {
         let sdk = origin(value).or_else(|| head.iter().find_map(origin)) == Some(true);
         if call.claude_only_interactive && sdk {
             return Ok(None);
+        }
+        if notification {
+            return Ok(input_event(&call, value, transcript.as_deref(), ctx));
         }
 
         let mut output = text(&value["last_assistant_message"]);
@@ -140,14 +150,59 @@ fn edit(adapter: &Claude, ctx: &InstallContext, install: bool) -> Result<HookSta
         }
         let hooks = config::object_mut(root, "hooks")?;
         let names: Vec<_> = hooks.keys().cloned().collect();
-        for event in names.into_iter().filter(|e| e != "Stop") {
+        for event in names.into_iter().filter(|e| !EVENTS.contains(&e.as_str())) {
             if hooks[&event].is_array() {
                 apply_event_blocks(hooks, &event, None, |v| owned_command(v, ID, ctx))?;
             }
         }
-        apply_event_blocks(hooks, "Stop", desired, |v| owned_command(v, ID, ctx))
+        for event in EVENTS {
+            apply_event_blocks(hooks, event, desired.clone(), |v| owned_command(v, ID, ctx))?;
+        }
+        Ok(())
     })?;
     adapter.hook_status(ctx)
+}
+
+fn input_event(
+    call: &HookCall,
+    value: &Value,
+    transcript: Option<&Path>,
+    ctx: &InstallContext,
+) -> Option<Event> {
+    let kind = str_at(value, &["notification_type", "notificationType"]);
+    if !INPUT_NOTIFICATIONS.contains(&kind) {
+        return None;
+    }
+    let mut turn = Turn::default();
+    if let Some(records) = transcript.and_then(|path| jsonl_tail(path, 256 * 1024).ok()) {
+        for record in records {
+            turn.observe(&record, call.now.0);
+        }
+    }
+    let session = str_at(value, &["session_id", "sessionId"]).to_owned();
+    let message = optional(&text(&value["message"])).or_else(|| optional(&text(&value["title"])));
+    let mut event = Event::new(ID, Origin::Hook, EventKind::NeedsInput, call.now.0);
+    event.session_id = optional(&session);
+    event.cwd = path_at(value, &["cwd"]);
+    event.output = message.unwrap_or_default();
+    event.user_text = turn.user.clone();
+    event.skip_summary = true;
+    let turn_token = turn.user_at.map(|at| at.to_string()).unwrap_or_default();
+    event.dedupe_key = Some(format!(
+        "claude-input:{}",
+        key(&[
+            session.as_str(),
+            kind,
+            event.output.as_str(),
+            turn_token.as_str()
+        ])
+    ));
+    event.session_title = turn
+        .title()
+        .or_else(|| registry_title(&ctx.home, &session))
+        .map(bounded_title)
+        .unwrap_or_default();
+    Some(event)
 }
 
 fn origin(record: &Value) -> Option<bool> {

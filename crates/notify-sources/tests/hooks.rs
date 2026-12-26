@@ -1022,3 +1022,120 @@ fn claude_session_title_comes_from_transcript_and_live_registry() {
     assert_eq!(events[0].session_title, "手动标题");
     assert_eq!(events[0].output, "检查完成。");
 }
+
+#[test]
+fn claude_installs_stop_and_notification_hooks() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let source = adapter(SourceId::Claude);
+    let path = source.settings_path(&ctx);
+    let preview: Value = serde_json::from_str(&source.preview_hooks(&ctx).unwrap()).unwrap();
+    for event in ["Stop", "Notification"] {
+        let command = preview["hooks"][event][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap();
+        assert!(command.contains("--source claude"), "{event}");
+    }
+    assert!(source.install_hooks(&ctx).unwrap().installed);
+    let installed = installed_file(&path);
+    for event in ["Stop", "Notification"] {
+        let command = installed["hooks"][event][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap();
+        assert!(command.contains("--source claude"), "{event}");
+    }
+
+    let mut partial = installed;
+    partial["hooks"]
+        .as_object_mut()
+        .unwrap()
+        .remove("Notification");
+    write(&path, partial);
+    assert!(!source.hook_status(&ctx).unwrap().installed);
+    assert!(source.install_hooks(&ctx).unwrap().installed);
+
+    assert!(!source.uninstall_hooks(&ctx).unwrap().installed);
+    let remaining = installed_file(&path);
+    assert!(remaining["hooks"].get("Notification").is_none());
+    assert!(remaining["hooks"].get("Stop").is_none());
+}
+
+#[test]
+fn claude_notification_hook_maps_user_input_prompts_to_needs_input() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), Platform::current());
+    let transcript = root.path().join("claude-confirm.jsonl");
+    fs::write(
+        &transcript,
+        concat!(
+            "{\"type\":\"user\",\"entrypoint\":\"cli\",\"timestamp\":\"2024-01-01T00:00:00.000Z\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"修复登录超时\"}]}}\n",
+            "{\"type\":\"assistant\",\"entrypoint\":\"cli\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"tool-1\",\"name\":\"Bash\",\"input\":{}}]}}\n",
+            "{\"type\":\"ai-title\",\"aiTitle\":\"登录超时排查\",\"sessionId\":\"claude-confirm\"}\n"
+        ),
+    )
+    .unwrap();
+    let payload = |kind: &str| {
+        json!({
+            "hook_event_name": "Notification",
+            "session_id": "claude-confirm",
+            "transcript_path": transcript,
+            "cwd": root.path(),
+            "entrypoint": "cli",
+            "notification_type": kind,
+            "message": "Claude needs your permission to use Bash"
+        })
+    };
+    let source = adapter(SourceId::Claude);
+    let normalize = |payload: Value| {
+        let mut call = HookCall::new(payload, Clock(2000));
+        call.claude_only_interactive = true;
+        source.parse_hook_event(call).unwrap().unwrap()
+    };
+    let event = source
+        .normalize_event(normalize(payload("permission_prompt")), &ctx)
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.kind, EventKind::NeedsInput);
+    assert_eq!(event.session_id.as_deref(), Some("claude-confirm"));
+    assert_eq!(event.user_text, "修复登录超时");
+    assert_eq!(event.session_title, "登录超时排查");
+    assert_eq!(event.output, "Claude needs your permission to use Bash");
+    assert!(event
+        .dedupe_key
+        .as_deref()
+        .unwrap()
+        .starts_with("claude-input:"));
+    assert_eq!(event.duration_ms, None);
+
+    for allowed in [
+        "worker_permission_prompt",
+        "elicitation_dialog",
+        "elicitation_url_dialog",
+        "agent_needs_input",
+    ] {
+        assert_eq!(
+            source
+                .normalize_event(normalize(payload(allowed)), &ctx)
+                .unwrap()
+                .unwrap()
+                .kind,
+            EventKind::NeedsInput,
+            "{allowed}"
+        );
+    }
+    for ignored in ["idle_prompt", "agent_completed", "auth_success", ""] {
+        assert!(
+            source
+                .normalize_event(normalize(payload(ignored)), &ctx)
+                .unwrap()
+                .is_none(),
+            "{ignored}"
+        );
+    }
+    let mut sdk = payload("permission_prompt");
+    sdk["entrypoint"] = json!("sdk-cli");
+    assert!(source
+        .normalize_event(normalize(sdk), &ctx)
+        .unwrap()
+        .is_none());
+}

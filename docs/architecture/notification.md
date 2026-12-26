@@ -15,7 +15,7 @@ CLI 通过 `notify-channels` 提交一次通知并等待投递报告。公开的
 
 平台侧采用 Windows 桌面卡片、macOS 系统通知或打包宿主桥、Linux Freedesktop 通知及 WSL 的 Windows interop。
 
-Claude Code 的 Hook 和 Watch 完成事件会在桌面通知里显示本轮回复预览；耗时有数据时显示，Hook 从 transcript 的用户与助手时间戳计算本轮耗时，Watch 同样取轮次时间戳。通知标题优先显示任务名称（用户本轮输入，缺失时回退到会话标题或事件任务名），会话标题取自 transcript 末尾的 `custom-title`（用户重命名）或 `ai-title` 记录，缺失时回退到 `~/.claude/sessions/<pid>.json` 中的会话名称。Claude 通知的副标题行由会话标题与状态组成（`会话标题 · Claude 已完成/失败/需要确认`，无会话标题或与会话标题重复时仅显示状态）；非 Windows 通知把副标题行放在正文首行。任务与耗时等字段随事件和通知结构化传递，未知或缺失时保持原有行为。预览直接使用会话内容，合并换行并限制长度，以适配系统横幅。
+Claude Code 的 Hook 和 Watch 完成事件会在桌面通知里显示本轮回复预览；耗时有数据时显示，Hook 从 transcript 的用户与助手时间戳计算本轮耗时，Watch 同样取轮次时间戳。通知标题优先显示任务名称（用户本轮输入，缺失时回退到会话标题或事件任务名），会话标题取自 transcript 末尾的 `custom-title`（用户重命名）或 `ai-title` 记录，缺失时回退到 `~/.claude/sessions/<pid>.json` 中的会话名称。Claude Hook 同时安装 `Stop` 与 `Notification`：`Notification` 只把需要用户处理的 `notification_type`（`permission_prompt`、`worker_permission_prompt`、`elicitation_dialog`、`elicitation_url_dialog`、`agent_needs_input`）归一为待确认事件，忽略 `idle_prompt`、`agent_completed`、`auth_success` 等提示。Claude 通知的副标题行由会话标题与状态组成（`会话标题 · Claude 已完成/失败/需要确认`，无会话标题或与会话标题重复时仅显示状态）；非 Windows 通知把副标题行放在正文首行。待确认通知受 `ui.confirmAlert.enabled` 控制，当前默认开启（上游默认关闭），可在 Watch 面板关闭；关闭后 Claude 与 Codex 的确认提醒都不会投递。任务与耗时等字段随事件和通知结构化传递，未知或缺失时保持原有行为。预览直接使用会话内容，合并换行并限制长度，以适配系统横幅。
 
 Windows 上各来源的完成、失败、待确认和测试提醒统一使用桌面卡片。Claude 卡片以任务原文作为标题、`会话标题 · 状态` 作为副标题，不再重复显示来源与项目，任务原文也不再单列一行；其他来源继续在有数据时分行显示来源、项目、结果、任务和耗时。卡片跟随应用或系统主题，用户可以点击紧凑的「知道了」按钮或右上角关闭按钮收起。启用点击回焦且找到目标窗口时，操作按钮显示「返回工作区」。卡片显示后，Hook 和 Daemon 可以继续处理后续任务。
 

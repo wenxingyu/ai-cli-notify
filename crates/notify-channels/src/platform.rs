@@ -540,5 +540,14 @@ mod tests {
         let card = DesktopCard::for_windows(&note, &settings);
         assert_eq!(card.heading, "Session 标题显示与提示信息");
         assert_eq!(card.context, "Claude 失败");
+
+        note.kind = NotificationKind::Confirm;
+        note.task.user_text = "优化提示信息".into();
+        note.task.output = "Claude needs your permission to use Bash".into();
+        let card = DesktopCard::for_windows(&note, &settings);
+        assert_eq!(card.heading, "优化提示信息");
+        assert_eq!(card.context, "Session 标题显示与提示信息 · Claude 需要确认");
+        assert_eq!(card.result, "Claude needs your permission to use Bash");
+        assert_eq!(card.prompt, "");
     }
 }

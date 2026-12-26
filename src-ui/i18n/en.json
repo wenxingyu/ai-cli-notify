@@ -204,7 +204,7 @@
   "section.sound.title": "Sound",
   "section.sound.sub": "TTS and custom sound settings (WAV supported)",
   "watch.confirmEnabled": "Confirm prompt alert",
-  "watch.confirmUsageHint": "Turn on to get alerted when Codex needs your input (Plan option prompt/submit, or a turn-ending confirm question). It won't trigger on streaming text. When disabled, confirm prompts won't notify and won't be treated as completion.",
+  "watch.confirmUsageHint": "When enabled, alerts you when Claude needs your permission or input (permission prompts, questions, MCP elicitation) or when Codex needs interactive confirmation. It won't trigger on streaming text. When disabled, confirm prompts won't notify and won't be treated as completion.",
   "advanced.autoFocus": "Click notification to return",
   "advanced.forceMaximize": "Force maximize on return (WSL / terminal too)",
   "advanced.forceMaximizeHint": "If minimized during the task, clicking the notification restores maximized.",

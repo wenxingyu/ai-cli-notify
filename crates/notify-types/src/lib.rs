@@ -96,6 +96,8 @@ pub struct Task {
 pub struct Input {
     pub request_id: String,
     pub prompt: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub user_text: String,
     pub dedupe_key: Option<String>,
 }
 

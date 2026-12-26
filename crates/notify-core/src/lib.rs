@@ -95,6 +95,7 @@ impl Session {
                         Task {
                             title: "需要确认".into(),
                             output: input.prompt.clone(),
+                            user_text: input.user_text.clone(),
                             skip_summary: true,
                             dedupe_key: input.dedupe_key.clone(),
                             ..Task::default()
@@ -339,13 +340,14 @@ mod tests {
             EventKind::UserInputRequired(Input {
                 request_id: "q".into(),
                 prompt: "继续？".into(),
+                user_text: "修复登录".into(),
                 dedupe_key: None,
             }),
         );
-        assert_eq!(
-            session.apply(&question).unwrap().kind,
-            NotificationKind::Confirm
-        );
+        let confirm = session.apply(&question).unwrap();
+        assert_eq!(confirm.kind, NotificationKind::Confirm);
+        assert_eq!(confirm.task.output, "继续？");
+        assert_eq!(confirm.task.user_text, "修复登录");
         assert!(session.apply(&question).is_none());
         assert_eq!(session.phase, Phase::AwaitingUserInput);
         let complete = evt("t1", 1500, EventKind::TaskCompleted(Task::default()));

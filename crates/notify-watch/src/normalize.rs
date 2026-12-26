@@ -21,6 +21,7 @@ pub fn core_event(source: notify_sources::Event) -> Event {
                 .clone()
                 .unwrap_or_else(|| "source-input".into()),
             prompt: task.output,
+            user_text: task.user_text,
             dedupe_key: task.dedupe_key,
         }),
         SourceKind::InputAcknowledged => {
